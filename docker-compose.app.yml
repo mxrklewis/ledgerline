@@ -1,0 +1,95 @@
+# =====================================================
+#  Local Infrastructure: API and Celery Workers
+# =====================================================
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: ledgerline-api
+
+    env_file:
+      - .env
+
+    ports:
+      - '${API_PORT:-8000}:8000'
+
+    # must mirror our structure exactly ! 
+    volumes:
+      - ./app:/code/app
+
+    networks:
+      - public-network
+      - private-network
+  
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    
+  
+
+  authorization-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: ledgerline-authorization
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./app:/code/app
+
+    networks:
+      - private-network
+  
+    command: celery -A app.workers.celeryApp worker -Q authorization -n authorization@%h --loglevel=INFO --concurrency=4
+    
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+
+
+  settlement-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: ledgerline-settlement
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./app:/code/app
+
+    networks:
+      - private-network
+  
+    # concurrency=1 on purpose: makes settlement backpressure (Incident 01)
+    # easy to trigger deliberately rather than needing a huge load generator.
+    command: celery -A app.workers.celeryApp worker -Q settlement -n settlement@%h --loglevel=INFO --concurrency=1
+    
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+
+
+
+networks:
+  public-network:
+    external: true
+    name: ledgerline-network     # docker network create
+
+  private-network:
+    internal: true
+    name: ledgerline-private-network

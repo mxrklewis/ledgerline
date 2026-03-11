@@ -1,134 +1,77 @@
 """
-Ledgerline API.
-
-POST /transactions        -> create a payment, publish to the authorization queue
-GET  /transactions/{id}   -> transaction status
-GET  /transactions        -> list (paginated)
-GET  /accounts            -> list demo accounts
-GET  /accounts/{id}/balance -> cache-aside balance read 
-GET  /health              -> liveness + dependency check
+Ledgerline: FastAPI app entry point
 """
-import sys
+
 import os
-from decimal import Decimal
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from sqlalchemy import select
+from fastapi import FastAPI
 
-from app.db import SessionLocal, Account, Transaction, init_db
-from app.cache import get_balance_cached, healthcheck as redis_healthcheck
+from app.database.initialize import init_db
+from app.database.demo import seed_demo_accounts
 
-app = FastAPI(title="Ledgerline", version="0.1.0")
+from app.routers import main
 
-
-class CreateTransactionRequest(BaseModel):
-    idempotency_key: str
-    from_account_id: str
-    to_account_id: str
-    amount: Decimal
-    currency: str = "USD"
+from app.cache import healthcheck as redis_healthcheck
 
 
-@app.on_event("startup")
-def on_startup():
+APP_NAME = os.environ.get('APP_NAME', 'ledgerline')
+
+
+
+
+
+@asynccontextmanager
+
+async def lifespan(app: FastAPI):
+    """
+    Application lifespan: startup and shutdown events.
+    """
+
+    # no await | functions are sync
     init_db()
+    seed_demo_accounts()
+
+    yield
+    
 
 
-@app.post("/transactions", status_code=201)
-def create_transaction(req: CreateTransactionRequest):
-    from workers.tasks import authorize_transaction
 
-    session = SessionLocal()
-    try:
-        existing = session.execute(
-            select(Transaction).where(Transaction.idempotency_key == req.idempotency_key)
-        ).scalar_one_or_none()
-        if existing is not None:
-            return {"id": existing.id, "status": existing.status, "idempotency_key": existing.idempotency_key}
-
-        txn = Transaction(
-            idempotency_key=req.idempotency_key,
-            from_account_id=req.from_account_id,
-            to_account_id=req.to_account_id,
-            amount=req.amount,
-            currency=req.currency,
-            status="submitted",
-        )
-        session.add(txn)
-        session.commit()
-        session.refresh(txn)
-
-        authorize_transaction.delay(txn.id)
-
-        return {"id": txn.id, "status": txn.status, "idempotency_key": txn.idempotency_key}
-    finally:
-        session.close()
+app = FastAPI(
+    title='Ledgerline',
+    description='',
+    version='1.0.0',
+    lifespan=lifespan,
+    docs_url='/docs',
+    redoc_url='/redoc'
+)
 
 
-@app.get("/transactions/{transaction_id}")
-def get_transaction(transaction_id: str):
-    session = SessionLocal()
-    try:
-        txn = session.get(Transaction, transaction_id)
-        if txn is None:
-            raise HTTPException(status_code=404, detail="transaction not found")
-        return {
-            "id": txn.id,
-            "status": txn.status,
-            "from_account_id": txn.from_account_id,
-            "to_account_id": txn.to_account_id,
-            "amount": str(txn.amount),
-            "currency": txn.currency,
-            "idempotency_key": txn.idempotency_key,
-            "created_at": txn.created_at.isoformat(),
-        }
-    finally:
-        session.close()
+
+# include API routers
+app.include_router(main.router, tags = ['Main'])
 
 
-@app.get("/transactions")
-def list_transactions(limit: int = 50, offset: int = 0):
-    session = SessionLocal()
-    try:
-        txns = session.execute(
-            select(Transaction).order_by(Transaction.created_at.desc()).limit(limit).offset(offset)
-        ).scalars().all()
-        return [{"id": t.id, "status": t.status, "amount": str(t.amount), "created_at": t.created_at.isoformat()} for t in txns]
-    finally:
-        session.close()
 
+@app.get('/health')
 
-@app.get("/accounts")
-def list_accounts():
-    session = SessionLocal()
-    try:
-        accounts = session.execute(select(Account)).scalars().all()
-        return [{"id": a.id, "owner_name": a.owner_name, "balance": str(a.balance)} for a in accounts]
-    finally:
-        session.close()
-
-
-@app.get("/accounts/{account_id}/balance")
-def get_balance(account_id: str):
-    def db_fallback():
-        session = SessionLocal()
-        try:
-            account = session.get(Account, account_id)
-            if account is None:
-                return None
-            return {"account_id": account.id, "balance": str(account.balance)}
-        finally:
-            session.close()
-
-    result = get_balance_cached(account_id, db_fallback)
-    if result is None:
-        raise HTTPException(status_code=404, detail="account not found")
-    return result
-
-
-@app.get("/health")
 def health():
-    return {"api": "ok", "redis": redis_healthcheck()}
+    return {
+        'api': 'ok', 
+        'redis': redis_healthcheck()
+    }
+
+
+
+@app.get('/')
+
+def root():
+    """ Root endpoint. """
+    
+    return {
+        'name': APP_NAME,
+        'version': '1.0.0',
+        'docs': '/docs',
+        'health': '/health'
+    }

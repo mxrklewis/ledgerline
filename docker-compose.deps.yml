@@ -1,0 +1,110 @@
+# =====================================================
+#  Imported Infrastructure: Redis + Rabbit MQ
+# =====================================================
+services:
+  redis:
+    image: redis:7-alpine
+
+    container_name: ledgerline-redis
+
+    command: redis-server --appendonly yes
+
+    volumes:
+      - redis-data:/data
+
+    ports:
+      - '6379:6379'
+
+    # healthchecks allow us to do 'depends on: redis condition: healthy' 
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - private-network
+
+
+
+  redis-insight:  # Redis UI (access at http://localhost:5540)
+
+    image: redislabs/redisinsight:latest   # latest coz its UI
+
+    container_name: ledgerline-redis-insight
+
+    ports:
+      - '5540:5540'
+
+    volumes:
+      - redis-insight-data:/db
+
+    networks:
+      - private-network
+      - public-network
+
+    environment:
+      - RI_HOST=${RI_HOST}
+
+    depends_on:
+      redis:
+        condition: service_healthy
+        
+
+
+  rabbitmq:
+    image: rabbitmq:4.1-management  # server + UI
+
+    container_name: ledgerline-rabbitmq
+
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST}
+
+    ports:
+      - '5672:5672'   # AMQP Server
+      - '15672:15672' # Management UI 
+
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+    networks:
+      - private-network
+      - public-network
+
+    
+    healthcheck:
+      # Ensures dependent containers wait until the broker is actually accepting connections
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+
+    restart: unless-stopped
+
+
+
+
+volumes:
+  rabbitmq-data:
+    name: ledgerline-rabbitmq  # gives the volume this exact fixed name
+
+  redis-data:
+    name: ledgerline-redis
+
+  redis-insight-data:
+    name: ledgerline-redis-insight
+
+
+
+networks:
+  public-network:
+    external: true
+    name: ledgerline-network     # docker network create
+
+  private-network:
+    internal: true
+    name: ledgerline-private-network

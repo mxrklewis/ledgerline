@@ -1,0 +1,232 @@
+"""
+Ledgerline: Main Router
+
+POST /transactions          -> create a payment, publish to the authorization queue
+GET  /transactions/{id}     -> transaction status 
+GET  /transactions          -> list (paginated)
+POST /accounts              -> create an account
+GET  /accounts              -> list accounts
+GET  /accounts/{id}/balance -> cache-aside balance read
+GET  /health                -> liveness + dependency check
+"""
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from decimal import Decimal
+from sqlalchemy import select
+from typing import Annotated
+
+
+from app.database.initialize import SessionLocal
+from app.database.models import (
+    Account, 
+    Transaction
+)
+
+from app.cache import get_balance_cached
+from app.workers.tasks import authorize_transaction
+
+
+
+router = APIRouter()
+
+
+
+class TransactionRequest(BaseModel):
+    idempotency_key: str
+
+    from_account_id: str
+    to_account_id: str
+    
+    amount: Decimal
+    currency: Annotated[str, 'USD']
+
+
+class CreateAccountRequest(BaseModel):
+    owner_name: str
+    initial_balance: Decimal = Decimal("0.00")
+
+
+
+
+
+@router.post('/transactions', status_code=201)
+
+def create_transaction(
+    req: TransactionRequest
+):
+
+    session = SessionLocal()
+
+    try:
+        existing = session.execute(
+            select(Transaction).where(Transaction.idempotency_key == req.idempotency_key)
+        ).scalar_one_or_none()
+
+
+        if existing is not None:
+            return {'id': existing.id, 'status': existing.status, 'idempotency_key': existing.idempotency_key}
+
+        txn = Transaction(
+            idempotency_key=req.idempotency_key,
+            from_account_id=req.from_account_id,
+            to_account_id=req.to_account_id,
+            amount=req.amount,
+            currency=req.currency,
+            status='submitted',
+        )
+
+        session.add(txn)
+        session.commit()
+        session.refresh(txn)
+
+        authorize_transaction.delay(txn.id)
+
+        return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
+
+
+    finally:
+        session.close()
+
+
+
+
+@router.get('/transactions/{transaction_id}')
+
+def get_transaction(
+    transaction_id: str
+):
+    
+    session = SessionLocal()
+
+    try:
+        txn = session.get(Transaction, transaction_id)
+
+        if txn is None:
+            raise HTTPException(
+                status_code=404, 
+                detail='transaction not found'
+            )
+
+        return {
+            'id': txn.id,
+            'status': txn.status,
+            'from_account_id': txn.from_account_id,
+            'to_account_id': txn.to_account_id,
+            'amount': str(txn.amount),
+            'currency': txn.currency,
+            'idempotency_key': txn.idempotency_key,
+            'created_at': txn.created_at.isoformat(),
+        }
+    
+    finally:
+        session.close()
+
+
+
+
+@router.get('/transactions')
+
+def list_transactions(
+    limit: int = 50, 
+    offset: int = 0
+):
+    
+    session = SessionLocal()
+
+    try:
+        txns = session.execute(
+            select(Transaction).order_by(Transaction.created_at.desc()).limit(limit).offset(offset)
+        ).scalars().all()
+
+        return [{
+                'id': t.id,
+                'status': t.status, 
+                'amount': str(t.amount), 
+                'created_at': t.created_at.isoformat()
+            } 
+
+            for t in txns]
+
+    finally:
+        session.close()
+
+
+
+
+@router.post('/accounts', status_code=201)
+
+def create_account(
+    req: CreateAccountRequest
+):
+    
+    session = SessionLocal()
+
+    try:
+        account = Account(
+            owner_name=req.owner_name, 
+            balance=req.initial_balance
+        )
+
+        session.add(account)
+        session.commit()
+
+        session.refresh(account)
+
+        return {
+            'id': account.id, 
+            'owner_name': account.owner_name,
+            'balance': str(account.balance)
+    }
+
+    finally:
+        session.close()
+
+
+
+
+@router.get('/accounts')
+
+def list_accounts():
+    session = SessionLocal()
+
+    try:
+        accounts = session.execute(select(Account)).scalars().all()
+        return [{
+                'id': a.id, 
+                'owner_name': a.owner_name, 
+                'balance': str(a.balance) 
+            } 
+
+            for a in accounts]
+
+    finally:
+        session.close()
+
+
+
+
+@router.get('/accounts/{account_id}/balance')
+
+def get_balance(account_id: str):
+
+    def db_fallback():
+        session = SessionLocal()
+
+        try:
+            account = session.get(Account, account_id)
+            if account is None:
+                return None
+            return {'account_id': account.id, 'balance': str(account.balance)}
+
+        finally:
+            session.close()
+
+
+    result = get_balance_cached(account_id, db_fallback)
+
+    if result is None:
+        raise HTTPException(status_code=404, detail='account not found')
+
+    return result
