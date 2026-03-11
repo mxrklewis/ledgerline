@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Column, 
-    String, DateTime, Numeric, ForeignKey, Index
+    String, DateTime, Numeric, ForeignKey, Index, UUID
 )
 
 from sqlalchemy.orm import relationship
@@ -86,3 +86,25 @@ class LedgerEntry(Base):
 
 
 Index('idx_ledger_entries_transaction_id', LedgerEntry.transaction_id)
+
+
+
+
+class ApiKey(Base):
+
+    __tablename__ = 'api_keys'
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=lambda: str(uuid.uuid4()))
+    client_id = Column(String, nullable=False)
+
+    key_prefix = Column(String, nullable=False)
+    key_hash = Column(String, unique=True, nullable=False)  # every key should be unique
+
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    expires_at = Column(DateTime(timezone=True))
+
+    revoked_at = Column(DateTime(timezone=True))
+    last_used_at = Column(DateTime(timezone=True))
+
+
+Index('idx_api_keys_key_hash', ApiKey.key_hash)

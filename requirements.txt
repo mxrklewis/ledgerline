@@ -9,6 +9,7 @@ pydantic-settings==2.6.1
 # postgres
 sqlalchemy==2.0.35
 psycopg[binary]==3.2.3
+alembic==1.15.2
 
 
 # redis
