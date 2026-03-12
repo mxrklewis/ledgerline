@@ -4,14 +4,17 @@ Ledgerline: API Extras
 Holds all endpoints that support the fucntioning of ledgerline
 """
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel
+
+from datetime import datetime, timezone, timedelta
 
 from app.database.initialize import SessionLocal
 from sqlalchemy import text
 
 
-from app.dependencies.auth import _create_api_key
+from app.dependencies.auth import _create_api_key, verify_api_key
+from app.database.models import ApiKey
 
 
 router = APIRouter()
@@ -19,6 +22,8 @@ router = APIRouter()
 
 
 MAX_KEY_LIMIT = 2
+GRACE_PERIOD = 24   # in hours
+
 
 
 class ApiKeyRequest(BaseModel):
@@ -74,6 +79,62 @@ def request_api_key(
                 client_id = payload.client_id,
                 session = session   # pass the same session
             )
+
+
+    finally:
+        session.close()
+
+
+
+
+
+@router.post(
+    '/api-key/rotate',
+    status_code = status.HTTP_201_CREATED,
+)
+
+def rotate_api_keys(
+    client_id: str = Depends(verify_api_key)  # only verified clients can rotate keys
+):
+    """
+    Rotate API Keys
+    """
+
+    session = SessionLocal()
+    
+    try:
+        # softly revoke | schedule an expiry of the existing key(s)
+        # existing keys are valid for some time before they become unusable
+
+        scheduled_expiry = datetime.now(timezone.utc) + timedelta(hours=GRACE_PERIOD)
+
+        result = session.execute(
+            text("""
+                    UPDATE api_keys
+                    SET expires_at = :scheduled_expiry 
+                        WHERE client_id = :client_id
+                        AND revoked_at IS NULL 
+                        AND expires_at IS NULL;   -- checks only non rotated keys
+            """),
+
+            params = {
+                'client_id': client_id,
+                'scheduled_expiry': scheduled_expiry
+            }
+        )
+
+        session.commit()   # Update = write operation
+
+        result_mapping = result.mappings().one() if result.returns_rows else None
+        print(result_mapping)
+
+
+        # create new key
+        return request_api_key(
+            ApiKeyRequest(
+                client_id = client_id
+            )
+        )
 
 
     finally:
