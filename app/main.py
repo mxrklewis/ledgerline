@@ -11,14 +11,11 @@ from fastapi import FastAPI
 from app.database.initialize import init_db
 from app.database.demo import seed_demo_accounts
 
-from app.routers import main
-
+from app.routers import main, dependencies
 from app.cache import healthcheck as redis_healthcheck
 
 
 APP_NAME = os.environ.get('APP_NAME', 'ledgerline')
-
-
 
 
 
@@ -51,6 +48,7 @@ app = FastAPI(
 
 # include API routers
 app.include_router(main.router, tags = ['Main'])
+app.include_router(dependencies.router, tags = ['Dependencies'])
 
 
 
