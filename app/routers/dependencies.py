@@ -21,7 +21,7 @@ router = APIRouter()
 
 
 
-MAX_KEY_LIMIT = 2
+MAX_KEY_LIMIT = 1
 GRACE_PERIOD = 24   # in hours
 
 
@@ -55,7 +55,7 @@ def request_api_key(
                         
                     WHERE client_id = :client_id 
                     AND revoked_at IS NULL 
-                    AND (expires_at IS NULL OR expires_at > NOW());
+                    AND expires_at IS NULL; -- the key is active and hasn't been rotated
             """),
 
             params = {
@@ -71,7 +71,7 @@ def request_api_key(
 
                 status_code = status.HTTP_409_CONFLICT,
 
-                detail = f'Maximum of {MAX_KEY_LIMIT} active API Keys reached. Revoke an existing key first.'
+                detail = f'An API Key is already registered to this ID. Rotate your existing key for a new one'
             )
 
         else:
