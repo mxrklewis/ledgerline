@@ -10,13 +10,15 @@ GET  /accounts/{id}/balance -> cache-aside balance read
 GET  /health                -> liveness + dependency check
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel
 
 from decimal import Decimal
 from sqlalchemy import select
 from typing import Annotated
 
+from sqlalchemy.exc import IntegrityError
+from psycopg.errors import CheckViolation
 
 from app.database.initialize import SessionLocal
 from app.database.models import (
@@ -50,6 +52,7 @@ class TransactionRequest(BaseModel):
 
 class CreateAccountRequest(BaseModel):
     owner_name: str
+    platform_id: str
     initial_balance: Decimal = Decimal("0.00")
 
 
@@ -183,7 +186,19 @@ def create_account(
             'id': account.id, 
             'owner_name': account.owner_name,
             'balance': str(account.balance)
-    }
+        }
+
+
+    # platform_id = NOT NULL | Enforced at the Database Layer
+    except IntegrityError as e:
+
+        # catch the exact 'NOT NULL' Check Violation
+        if isinstance(e.orig, CheckViolation):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail='Missing platform id: Each account must be tied to a platform'
+            )
+            
 
     finally:
         session.close()
