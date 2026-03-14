@@ -16,9 +16,12 @@ services:
       - '${API_PORT:-8000}:8000'
 
     # must mirror our structure exactly ! 
+    # bind mounts have back propagation: 
+    # - creating a file in container also creates it in our local machine
     volumes:
       - ./app:/code/app
       - ./tests:/code/tests
+      - ./alembic:/code/alembic   
 
     networks:
       - public-network
@@ -46,6 +49,7 @@ services:
     volumes:
       - ./app:/code/app
       - ./tests:/code/tests
+      - ./alembic:/code/alembic
 
     networks:
       - private-network
@@ -72,6 +76,7 @@ services:
     volumes:
       - ./app:/code/app
       - ./tests:/code/tests
+      - ./alembic:/code/alembic
 
     networks:
       - private-network
