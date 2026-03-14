@@ -9,6 +9,7 @@ pydantic-settings==2.6.1
 # postgres
 sqlalchemy==2.0.35
 psycopg[binary]==3.2.3
+alembic==1.15.2
 
 
 # redis
@@ -20,3 +21,11 @@ celery==5.4.0
 
 # utilities
 python-dotenv==1.0.1
+
+
+# testing
+pytest==9.0.0
+
+
+# networking
+httpx==0.28.1  

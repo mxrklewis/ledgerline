@@ -18,6 +18,7 @@ services:
     # must mirror our structure exactly ! 
     volumes:
       - ./app:/code/app
+      - ./tests:/code/tests
 
     networks:
       - public-network
@@ -44,6 +45,7 @@ services:
 
     volumes:
       - ./app:/code/app
+      - ./tests:/code/tests
 
     networks:
       - private-network
@@ -69,6 +71,7 @@ services:
 
     volumes:
       - ./app:/code/app
+      - ./tests:/code/tests
 
     networks:
       - private-network

@@ -28,6 +28,7 @@ services:
 
     networks:
         - private-network
+        - public-network  # enables us to use alembic via localhost (dev only)
 
   
   

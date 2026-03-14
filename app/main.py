@@ -1,5 +1,5 @@
 """
-Ledgerline: FastAPI app entry point
+Ledgerline: API Entrypoint
 """
 
 import os
@@ -11,14 +11,13 @@ from fastapi import FastAPI
 from app.database.initialize import init_db
 from app.database.demo import seed_demo_accounts
 
-from app.routers import main
-
+from app.routers import core, dependencies
 from app.cache import healthcheck as redis_healthcheck
 
 
-APP_NAME = os.environ.get('APP_NAME', 'ledgerline')
 
-
+APP_NAME = os.environ.get('APP_NAME', 'My Api')
+VERSION = os.environ.get('VERSION', '1.0.0')
 
 
 
@@ -37,11 +36,10 @@ async def lifespan(app: FastAPI):
     
 
 
-
 app = FastAPI(
-    title='Ledgerline',
+    title=APP_NAME,
     description='',
-    version='1.0.0',
+    version=VERSION,
     lifespan=lifespan,
     docs_url='/docs',
     redoc_url='/redoc'
@@ -50,7 +48,9 @@ app = FastAPI(
 
 
 # include API routers
-app.include_router(main.router, tags = ['Main'])
+app.include_router(core.router, tags = ['main'])
+app.include_router(dependencies.router, tags = ['dependencies'])
+
 
 
 
@@ -71,7 +71,7 @@ def root():
     
     return {
         'name': APP_NAME,
-        'version': '1.0.0',
+        'version': VERSION,
         'docs': '/docs',
         'health': '/health'
     }
