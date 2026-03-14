@@ -1,5 +1,5 @@
 """
-Ledgerline: Main Router
+Ledgerline: API Core 
 
 POST /transactions          -> create a payment, publish to the authorization queue
 GET  /transactions/{id}     -> transaction status 
@@ -10,7 +10,7 @@ GET  /accounts/{id}/balance -> cache-aside balance read
 GET  /health                -> liveness + dependency check
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
 from decimal import Decimal
@@ -28,8 +28,13 @@ from app.cache import get_balance_cached
 from app.workers.tasks import authorize_transaction
 
 
+from app.dependencies.auth import verify_api_key
 
-router = APIRouter()
+
+
+router = APIRouter(
+    dependencies=[Depends(verify_api_key)]  # added in all endpoints here
+)
 
 
 

@@ -23,13 +23,13 @@ from app.database.models import ApiKey
 
 
 
-APP_NAME = os.getenv('APP_NAME', 'ledgerline')
-PREFIX = f"{APP_NAME}_"
-
-
 
 # automatically looks for 'Authorization' header and extracts the token 
 security = HTTPBearer()
+
+
+APP_NAME = os.getenv('APP_NAME', 'ledgerline')
+PREFIX = f"{APP_NAME}_"
 
 
 
@@ -49,7 +49,7 @@ def _create_api_key(
         raw_key = f"{PREFIX}{random_bytes}"
 
      
-        # compute SHA-256 hash
+        # compute SHA-256 hash for secure storage
         key_hash = _hash(raw_key)
 
         # store the key
@@ -63,8 +63,7 @@ def _create_api_key(
         session.commit()
 
  
-        # return raw key once
-        # do NOT log it
+        # return raw key ONCE and do NOT log it | for security
         return {
             "raw_key": raw_key,
         }
@@ -75,6 +74,8 @@ def _create_api_key(
 
 
 
+
+# uses: Bearer <token>
 
 def verify_api_key(
     creds: HTTPAuthorizationCredentials = Depends(security)
@@ -97,7 +98,6 @@ def verify_api_key(
     
         result = session.execute(
             select(ApiKey).where(ApiKey.key_hash == key_hash)
-
         )
 
 
@@ -114,7 +114,7 @@ def verify_api_key(
             )
 
 
-        # verify status of the key
+        # verify revocation status of the key
         if api_key_record.revoked_at:
             raise HTTPException(
                 status_code = status.HTTP_401_UNAUTHORIZED, 
@@ -122,7 +122,7 @@ def verify_api_key(
             )
 
 
-        # check if key has an expiry date + if its expired
+        # check if key has an expiry date + if its expired (rotated key)
         if api_key_record.expires_at:
             if api_key_record.expires_at < datetime.now(timezone.utc):
                 raise HTTPException(
