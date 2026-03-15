@@ -70,6 +70,8 @@ class Transaction(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     idempotency_key = Column(String, nullable=False)
 
+    platform_id = Column(String, ForeignKey("platforms.id"), nullable=True) 
+
     from_account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
     to_account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
 
@@ -87,7 +89,7 @@ class Transaction(Base):
     ledger_entries = relationship('LedgerEntry', back_populates='transaction', cascade='all, delete-orphan')
 
 
-# idx uses (table name)_(column name)
+# remember: idx format (table name)_(column name)
 Index('idx_transactions_idempotency_key', Transaction.idempotency_key)
 
 
@@ -100,6 +102,8 @@ class LedgerEntry(Base):
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     transaction_id = Column(String, ForeignKey('transactions.id'), nullable=False)
+
+    platform_id = Column(String, ForeignKey("platforms.id"), nullable=True) 
 
     account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
     entry_type = Column(String, nullable=False)  # 'debit' | 'credit'
@@ -121,7 +125,7 @@ class ApiKey(Base):
     __tablename__ = 'api_keys'
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=lambda: str(uuid.uuid4()))
-    client_id = Column(String, nullable=False)
+    platform_id = Column(String, ForeignKey("platforms.id"), nullable=False)
 
     key_prefix = Column(String, nullable=False)
     key_hash = Column(String, unique=True, nullable=False)  # every key should be unique

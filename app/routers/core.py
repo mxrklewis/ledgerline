@@ -40,7 +40,7 @@ router = APIRouter(
 
 
 
-class TransactionRequest(BaseModel):
+class CreateTransactionRequest(BaseModel):
     idempotency_key: str
 
     from_account_id: str
@@ -52,8 +52,8 @@ class TransactionRequest(BaseModel):
 
 class CreateAccountRequest(BaseModel):
     owner_name: str
-    platform_id: str
     initial_balance: Decimal = Decimal("0.00")
+
 
 
 
@@ -62,7 +62,8 @@ class CreateAccountRequest(BaseModel):
 @router.post('/transactions', status_code=201)
 
 def create_transaction(
-    req: TransactionRequest
+    req: CreateTransactionRequest,
+    platform_id: str = Depends(verify_api_key)
 ):
 
     session = SessionLocal()
@@ -78,6 +79,7 @@ def create_transaction(
 
         txn = Transaction(
             idempotency_key=req.idempotency_key,
+            platform_id=platform_id,    # basis for RLS
             from_account_id=req.from_account_id,
             to_account_id=req.to_account_id,
             amount=req.amount,
@@ -94,6 +96,16 @@ def create_transaction(
         return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
 
 
+    # platform_id = NOT NULL | Enforced by Alembic Migration (DB Layer)
+    except IntegrityError as e:
+
+        # catch the exact 'NOT NULL' Check Violation
+        if isinstance(e.orig, CheckViolation):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail='Missing platform id: Each transaction must come from a verified platform'
+            )
+        
     finally:
         session.close()
 
@@ -163,10 +175,12 @@ def list_transactions(
 
 
 
+
 @router.post('/accounts', status_code=201)
 
 def create_account(
-    req: CreateAccountRequest
+    req: CreateAccountRequest,
+    platform_id: str = Depends(verify_api_key)
 ):
     
     session = SessionLocal()
@@ -174,6 +188,7 @@ def create_account(
     try:
         account = Account(
             owner_name=req.owner_name, 
+            platform_id=platform_id,    # basis for RLS
             balance=req.initial_balance
         )
 
@@ -189,19 +204,17 @@ def create_account(
         }
 
 
-    # platform_id = NOT NULL | Enforced at the Database Layer
     except IntegrityError as e:
-
-        # catch the exact 'NOT NULL' Check Violation
         if isinstance(e.orig, CheckViolation):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail='Missing platform id: Each account must be tied to a platform'
+                detail='Missing platform id: Each account must be tied to a verified platform'
             )
             
 
     finally:
         session.close()
+
 
 
 

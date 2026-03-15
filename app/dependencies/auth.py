@@ -39,7 +39,7 @@ def _hash(raw_key: str):
 
 
 def _create_api_key(
-    client_id: str,
+    platform_id: str,
     session: Session
 ):
 
@@ -54,7 +54,7 @@ def _create_api_key(
 
         # store the key
         new_key = ApiKey(
-            client_id = client_id,
+            platform_id = platform_id,
             key_prefix = PREFIX,
             key_hash=key_hash
         )
@@ -133,7 +133,7 @@ def verify_api_key(
 
         # return the client ID
         # we have successfully authenticated this user/platform
-        return api_key_record.client_id
+        return api_key_record.platform_id
     
 
     finally:
