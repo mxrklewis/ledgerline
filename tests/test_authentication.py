@@ -1,5 +1,5 @@
 """
-Auth tests for API Endpoints
+Authentication tests for API Endpoints
 """
 
 import os
