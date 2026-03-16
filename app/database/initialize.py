@@ -4,8 +4,8 @@ Ledgerline: Postgres Connection
 
 import os
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy import create_engine, text, event
+from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 
 DATABASE_URL = os.environ.get(
@@ -47,3 +47,23 @@ def get_db():
 
     finally:
         session.close()
+
+
+
+
+# the listener reads the session it was given
+@event.listens_for(Session, 'after_begin')
+
+def set_platform_id(
+    session,
+    transaction,
+    conn
+):
+    
+    platform_id = session.info.get('platform_id')
+
+    conn.execute(
+        text("SELECT set_config('app.platform_id', :platform_id, true)"),
+        
+        {'platform_id': str(platform_id) if platform_id else ''}
+    )

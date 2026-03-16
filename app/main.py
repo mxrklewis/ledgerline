@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database.initialize import init_db
-from app.database.demo import seed_demo_accounts
 
 from app.routers import core, dependencies
 from app.cache import healthcheck as redis_healthcheck
@@ -29,8 +28,7 @@ async def lifespan(app: FastAPI):
     """
 
     # no await | functions are sync
-    init_db()
-    seed_demo_accounts()
+    init_db() 
 
     yield
     

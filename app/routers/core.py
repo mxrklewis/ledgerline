@@ -10,14 +10,13 @@ GET  /transactions          -> list (paginated)
 POST /accounts              -> create an account
 GET  /accounts              -> list accounts
 GET  /accounts/{id}/balance -> cache-aside balance read
-
 """
 
 from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel
 
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import select, text
 from typing import Annotated
 
 from sqlalchemy.exc import IntegrityError
@@ -38,9 +37,7 @@ from app.dependencies.auth import verify_api_key
 
 
 
-router = APIRouter(
-    dependencies=[Depends(verify_api_key)]  # added in all endpoints here
-)
+router = APIRouter()
 
 
 
@@ -104,6 +101,8 @@ def create_transaction(
 
     session = SessionLocal()
 
+    session.info['platform_id'] = platform_id
+
     try:
         existing = session.execute(
             select(Transaction).where(Transaction.idempotency_key == req.idempotency_key)
@@ -125,6 +124,7 @@ def create_transaction(
 
         session.add(txn)
         session.commit()
+
         session.refresh(txn)
 
         authorize_transaction.delay(txn.id)
@@ -151,10 +151,13 @@ def create_transaction(
 @router.get('/transactions/{transaction_id}')
 
 def get_transaction(
-    transaction_id: str
+    transaction_id: str,
+    platform_id: str = Depends(verify_api_key)
 ):
     
     session = SessionLocal()
+
+    session.info['platform_id'] = platform_id
 
     try:
         txn = session.get(Transaction, transaction_id)
@@ -185,11 +188,14 @@ def get_transaction(
 @router.get('/transactions')
 
 def list_transactions(
+    platform_id: str = Depends(verify_api_key),
     limit: int = 50, 
-    offset: int = 0
+    offset: int = 0,
 ):
     
     session = SessionLocal()
+
+    session.info['platform_id'] = platform_id
 
     try:
         txns = session.execute(
@@ -221,6 +227,8 @@ def create_account(
     
     session = SessionLocal()
 
+    session.info['platform_id'] = platform_id
+
     try:
         account = Account(
             owner_name=req.owner_name, 
@@ -230,8 +238,6 @@ def create_account(
 
         session.add(account)
         session.commit()
-
-        session.refresh(account)
 
         return {
             'id': account.id, 
@@ -257,8 +263,13 @@ def create_account(
 
 @router.get('/accounts')
 
-def list_accounts():
+def list_accounts(
+    platform_id: str = Depends(verify_api_key)
+):   
+  
     session = SessionLocal()
+
+    session.info['platform_id'] = platform_id
 
     try:
         accounts = session.execute(select(Account)).scalars().all()
@@ -278,10 +289,15 @@ def list_accounts():
 
 @router.get('/accounts/{account_id}/balance')
 
-def get_balance(account_id: str):
+def get_balance(
+    account_id: str,
+    platform_id: str = Depends(verify_api_key)
+):
 
     def db_fallback():
         session = SessionLocal()
+
+        session.info['platform_id'] = platform_id
 
         try:
             account = session.get(Account, account_id)
