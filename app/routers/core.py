@@ -1,13 +1,16 @@
 """
 Ledgerline: API Core 
 
+POST /platforms             -> create a platform
+
 POST /transactions          -> create a payment, publish to the authorization queue
 GET  /transactions/{id}     -> transaction status 
 GET  /transactions          -> list (paginated)
+
 POST /accounts              -> create an account
 GET  /accounts              -> list accounts
 GET  /accounts/{id}/balance -> cache-aside balance read
-GET  /health                -> liveness + dependency check
+
 """
 
 from fastapi import APIRouter, HTTPException, Depends, status
@@ -23,7 +26,8 @@ from psycopg.errors import CheckViolation
 from app.database.initialize import SessionLocal
 from app.database.models import (
     Account, 
-    Transaction
+    Transaction,
+    Platform
 )
 
 from app.cache import get_balance_cached
@@ -55,6 +59,38 @@ class CreateAccountRequest(BaseModel):
     initial_balance: Decimal = Decimal("0.00")
 
 
+class CreatePlatformRequest(BaseModel):
+    name: str
+
+
+
+
+
+@router.post('/platforms', status_code=201)
+
+def create_platform(
+    req: CreatePlatformRequest
+):
+    
+    session = SessionLocal()
+
+    try:
+        account = Platform(
+            name=req.name, 
+        )
+
+        session.add(account)
+        session.commit()
+
+        session.refresh(account)
+
+        return {
+            'id': account.id, 
+            'name': account.name
+        }            
+
+    finally:
+        session.close()
 
 
 
