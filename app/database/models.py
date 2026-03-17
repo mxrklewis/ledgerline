@@ -24,8 +24,23 @@ from app.database.initialize import Base
 
 
 
+# runs in python | use 'default' instead of 'server_default'
 def utcnow():
     return datetime.now(timezone.utc)
+
+
+
+
+class Platform(Base):
+    __tablename__ = 'platforms'
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    name = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    # one platform can have multiple accounts
+    # the 'cascade' section: deleting a platform deletes all associated accounts
+    accounts = relationship('Account', back_populates='platform', cascade='all, delete-orphan')
 
 
 
@@ -34,10 +49,17 @@ class Account(Base):
     __tablename__ = 'accounts'
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+
+    platform_id = Column(String, ForeignKey("platforms.id"), nullable=True)  # allows for existing data
     owner_name = Column(String, nullable=False)
     
     balance = Column(Numeric(18, 2), nullable=False, default=Decimal('0.00'))
     created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+    # one account can only belong in one platform
+    # no 'cascade delete': deleting an account should not delete a platform
+    platform = relationship('Platform', back_populates='accounts')
 
 
 
@@ -48,12 +70,13 @@ class Transaction(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     idempotency_key = Column(String, nullable=False)
 
+    platform_id = Column(String, ForeignKey("platforms.id"), nullable=True) 
+
     from_account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
     to_account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
 
     amount = Column(Numeric(18, 2), nullable=False)
     currency = Column(String, nullable=False, default='USD')
-
 
     # submitted -> authorizing -> authorized -> settling -> settled
     #                        OR              -> failed (insufficient funds)
@@ -62,11 +85,13 @@ class Transaction(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
+    # each transaction has 2 ledger entries
     ledger_entries = relationship('LedgerEntry', back_populates='transaction', cascade='all, delete-orphan')
 
 
-# idx uses (table name)_(column name)
+# remember: idx format (table name)_(column name)
 Index('idx_transactions_idempotency_key', Transaction.idempotency_key)
+
 
 
 
@@ -77,15 +102,20 @@ class LedgerEntry(Base):
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     transaction_id = Column(String, ForeignKey('transactions.id'), nullable=False)
+
+    platform_id = Column(String, ForeignKey("platforms.id"), nullable=True) 
+
     account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
     entry_type = Column(String, nullable=False)  # 'debit' | 'credit'
     amount = Column(Numeric(18, 2), nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
+    # a ledger entry belongs to only one transaction
     transaction = relationship('Transaction', back_populates='ledger_entries')
 
 
 Index('idx_ledger_entries_transaction_id', LedgerEntry.transaction_id)
+
 
 
 
@@ -95,7 +125,7 @@ class ApiKey(Base):
     __tablename__ = 'api_keys'
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=lambda: str(uuid.uuid4()))
-    client_id = Column(String, nullable=False)
+    platform_id = Column(String, ForeignKey("platforms.id"), nullable=False)
 
     key_prefix = Column(String, nullable=False)
     key_hash = Column(String, unique=True, nullable=False)  # every key should be unique

@@ -27,7 +27,7 @@ GRACE_PERIOD = 24   # in hours
 
 
 class ApiKeyRequest(BaseModel):
-    client_id: str
+    platform_id: str
 
 
     
@@ -50,16 +50,14 @@ def request_api_key(
         result = session.execute(
             text("""
                     SELECT COUNT(*) 
-
-                        FROM api_keys 
-                        
-                    WHERE client_id = :client_id 
+                        FROM api_keys       
+                    WHERE platform_id = :platform_id
                     AND revoked_at IS NULL 
                     AND expires_at IS NULL; -- the key is active and hasn't been rotated
             """),
 
             params = {
-                'client_id': payload.client_id
+                'platform_id': payload.platform_id
             }
         ).mappings().one()
 
@@ -76,7 +74,7 @@ def request_api_key(
 
         else:
             return _create_api_key(
-                client_id = payload.client_id,
+                platform_id = payload.platform_id,
                 session = session   # pass the same session
             )
 
@@ -94,7 +92,7 @@ def request_api_key(
 )
 
 def rotate_api_keys(
-    client_id: str = Depends(verify_api_key)  # only verified clients can rotate keys
+    platform_id: str = Depends(verify_api_key)  # only verified platforms can rotate keys
 ):
     """
     Rotate API Keys
@@ -112,13 +110,13 @@ def rotate_api_keys(
             text("""
                     UPDATE api_keys
                     SET expires_at = :scheduled_expiry 
-                        WHERE client_id = :client_id
+                        WHERE platform_id = :platform_id
                         AND revoked_at IS NULL 
                         AND expires_at IS NULL;   -- checks only non rotated keys
             """),
 
             params = {
-                'client_id': client_id,
+                'platform_id': platform_id,
                 'scheduled_expiry': scheduled_expiry
             }
         )
@@ -132,7 +130,7 @@ def rotate_api_keys(
         # create new key
         return request_api_key(
             ApiKeyRequest(
-                client_id = client_id
+                platform_id = platform_id
             )
         )
 

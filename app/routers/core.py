@@ -1,27 +1,32 @@
 """
 Ledgerline: API Core 
 
+POST /platforms             -> create a platform
+
 POST /transactions          -> create a payment, publish to the authorization queue
 GET  /transactions/{id}     -> transaction status 
 GET  /transactions          -> list (paginated)
+
 POST /accounts              -> create an account
 GET  /accounts              -> list accounts
 GET  /accounts/{id}/balance -> cache-aside balance read
-GET  /health                -> liveness + dependency check
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel
 
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import select, text
 from typing import Annotated
 
+from sqlalchemy.exc import IntegrityError
+from psycopg.errors import CheckViolation
 
 from app.database.initialize import SessionLocal
 from app.database.models import (
     Account, 
-    Transaction
+    Transaction,
+    Platform
 )
 
 from app.cache import get_balance_cached
@@ -32,13 +37,11 @@ from app.dependencies.auth import verify_api_key
 
 
 
-router = APIRouter(
-    dependencies=[Depends(verify_api_key)]  # added in all endpoints here
-)
+router = APIRouter()
 
 
 
-class TransactionRequest(BaseModel):
+class CreateTransactionRequest(BaseModel):
     idempotency_key: str
 
     from_account_id: str
@@ -53,16 +56,52 @@ class CreateAccountRequest(BaseModel):
     initial_balance: Decimal = Decimal("0.00")
 
 
+class CreatePlatformRequest(BaseModel):
+    name: str
+
+
+
+
+
+@router.post('/platforms', status_code=201)
+
+def create_platform(
+    req: CreatePlatformRequest
+):
+    
+    session = SessionLocal()
+
+    try:
+        account = Platform(
+            name=req.name, 
+        )
+
+        session.add(account)
+        session.commit()
+
+        session.refresh(account)
+
+        return {
+            'id': account.id, 
+            'name': account.name
+        }            
+
+    finally:
+        session.close()
+
 
 
 
 @router.post('/transactions', status_code=201)
 
 def create_transaction(
-    req: TransactionRequest
+    req: CreateTransactionRequest,
+    platform_id: str = Depends(verify_api_key)
 ):
 
     session = SessionLocal()
+
+    session.info['platform_id'] = platform_id
 
     try:
         existing = session.execute(
@@ -75,6 +114,7 @@ def create_transaction(
 
         txn = Transaction(
             idempotency_key=req.idempotency_key,
+            platform_id=platform_id,    # basis for RLS
             from_account_id=req.from_account_id,
             to_account_id=req.to_account_id,
             amount=req.amount,
@@ -84,6 +124,7 @@ def create_transaction(
 
         session.add(txn)
         session.commit()
+
         session.refresh(txn)
 
         authorize_transaction.delay(txn.id)
@@ -91,6 +132,16 @@ def create_transaction(
         return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
 
 
+    # platform_id = NOT NULL | Enforced by Alembic Migration (DB Layer)
+    except IntegrityError as e:
+
+        # catch the exact 'NOT NULL' Check Violation
+        if isinstance(e.orig, CheckViolation):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail='Missing platform id: Each transaction must come from a verified platform'
+            )
+        
     finally:
         session.close()
 
@@ -100,10 +151,13 @@ def create_transaction(
 @router.get('/transactions/{transaction_id}')
 
 def get_transaction(
-    transaction_id: str
+    transaction_id: str,
+    platform_id: str = Depends(verify_api_key)
 ):
     
     session = SessionLocal()
+
+    session.info['platform_id'] = platform_id
 
     try:
         txn = session.get(Transaction, transaction_id)
@@ -134,11 +188,14 @@ def get_transaction(
 @router.get('/transactions')
 
 def list_transactions(
+    platform_id: str = Depends(verify_api_key),
     limit: int = 50, 
-    offset: int = 0
+    offset: int = 0,
 ):
     
     session = SessionLocal()
+
+    session.info['platform_id'] = platform_id
 
     try:
         txns = session.execute(
@@ -160,30 +217,42 @@ def list_transactions(
 
 
 
+
 @router.post('/accounts', status_code=201)
 
 def create_account(
-    req: CreateAccountRequest
+    req: CreateAccountRequest,
+    platform_id: str = Depends(verify_api_key)
 ):
     
     session = SessionLocal()
 
+    session.info['platform_id'] = platform_id
+
     try:
         account = Account(
             owner_name=req.owner_name, 
+            platform_id=platform_id,    # basis for RLS
             balance=req.initial_balance
         )
 
         session.add(account)
         session.commit()
 
-        session.refresh(account)
-
         return {
             'id': account.id, 
             'owner_name': account.owner_name,
             'balance': str(account.balance)
-    }
+        }
+
+
+    except IntegrityError as e:
+        if isinstance(e.orig, CheckViolation):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail='Missing platform id: Each account must be tied to a verified platform'
+            )
+            
 
     finally:
         session.close()
@@ -191,10 +260,16 @@ def create_account(
 
 
 
+
 @router.get('/accounts')
 
-def list_accounts():
+def list_accounts(
+    platform_id: str = Depends(verify_api_key)
+):   
+  
     session = SessionLocal()
+
+    session.info['platform_id'] = platform_id
 
     try:
         accounts = session.execute(select(Account)).scalars().all()
@@ -214,10 +289,15 @@ def list_accounts():
 
 @router.get('/accounts/{account_id}/balance')
 
-def get_balance(account_id: str):
+def get_balance(
+    account_id: str,
+    platform_id: str = Depends(verify_api_key)
+):
 
     def db_fallback():
         session = SessionLocal()
+
+        session.info['platform_id'] = platform_id
 
         try:
             account = session.get(Account, account_id)

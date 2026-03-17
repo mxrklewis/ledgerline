@@ -1,5 +1,5 @@
 """
-Auth tests for API Endpoints
+Authentication tests for API Endpoints
 """
 
 import os
@@ -15,7 +15,7 @@ from app.dependencies.auth import PREFIX
 PROTECTED_ROUTE = '/accounts' 
 
 
-load_dotenv('.env.test')    # load before getting
+load_dotenv('.env.test')    # load file before getting variables
 VALID_TEST_KEY = os.environ.get('ACTIVE_KEY')
 INACTIVE_TEST_KEY = os.environ.get('EXPIRED_KEY')
 

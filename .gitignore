@@ -9,6 +9,10 @@ __pycache__/
 .Python
 
 
+# PyTest
+.pytest*
+
+
 # Virtual environments
 venv/
 env/
