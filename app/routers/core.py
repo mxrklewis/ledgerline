@@ -12,7 +12,7 @@ GET  /accounts              -> list accounts
 GET  /accounts/{id}/balance -> cache-aside balance read
 """
 
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, status, Request
 from pydantic import BaseModel
 
 from decimal import Decimal
@@ -34,7 +34,7 @@ from app.workers.tasks import authorize_transaction
 
 
 from app.dependencies.auth import verify_api_key
-
+from app.dependencies.ratelimiter import id_limiter, ip_limiter
 
 
 router = APIRouter()
@@ -61,11 +61,15 @@ class CreatePlatformRequest(BaseModel):
 
 
 
+# @limiter comes after @router
+# current rate limits are placeholders (not optimized for proper measured scale)
 
 
 @router.post('/platforms', status_code=201)
+@ip_limiter.limit('5/minute')  # no concept of platform id here   
 
 def create_platform(
+    request: Request,
     req: CreatePlatformRequest
 ):
     
@@ -93,8 +97,10 @@ def create_platform(
 
 
 @router.post('/transactions', status_code=201)
+@ip_limiter.limit('5/minute')
 
 def create_transaction(
+    request: Request,
     req: CreateTransactionRequest,
     platform_id: str = Depends(verify_api_key)
 ):
@@ -149,8 +155,10 @@ def create_transaction(
 
 
 @router.get('/transactions/{transaction_id}')
+@ip_limiter.limit('5/minute')
 
 def get_transaction(
+    request: Request,
     transaction_id: str,
     platform_id: str = Depends(verify_api_key)
 ):
@@ -186,11 +194,13 @@ def get_transaction(
 
 
 @router.get('/transactions')
+@ip_limiter.limit('5/minute')
 
 def list_transactions(
-    platform_id: str = Depends(verify_api_key),
+    request: Request,
     limit: int = 50, 
     offset: int = 0,
+    platform_id: str = Depends(verify_api_key)
 ):
     
     session = SessionLocal()
@@ -219,8 +229,10 @@ def list_transactions(
 
 
 @router.post('/accounts', status_code=201)
+@ip_limiter.limit('5/minute')
 
 def create_account(
+    request: Request,
     req: CreateAccountRequest,
     platform_id: str = Depends(verify_api_key)
 ):
@@ -262,8 +274,10 @@ def create_account(
 
 
 @router.get('/accounts')
+@id_limiter.limit('5/minute')  # must be below @router
 
 def list_accounts(
+    request: Request,
     platform_id: str = Depends(verify_api_key)
 ):   
   
@@ -288,8 +302,10 @@ def list_accounts(
 
 
 @router.get('/accounts/{account_id}/balance')
+@ip_limiter.limit('5/minute')
 
 def get_balance(
+    request: Request,
     account_id: str,
     platform_id: str = Depends(verify_api_key)
 ):

@@ -29,3 +29,7 @@ pytest==9.0.0
 
 # networking
 httpx==0.28.1  
+
+
+# rate-limiting
+slowapi==0.1.9
