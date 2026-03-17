@@ -325,7 +325,7 @@ def get_balance(
             session.close()
 
 
-    result = get_balance_cached(account_id, db_fallback)
+    result = get_balance_cached(platform_id, account_id, db_fallback)
 
     if result is None:
         raise HTTPException(status_code=404, detail='account not found')
