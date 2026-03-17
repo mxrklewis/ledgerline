@@ -12,6 +12,8 @@ from datetime import datetime, timezone, timedelta
 from app.database.initialize import SessionLocal
 from sqlalchemy import text
 
+from sqlalchemy.exc import IntegrityError
+from psycopg.errors import ForeignKeyViolation
 
 from app.dependencies.auth import _create_api_key, verify_api_key
 from app.database.models import ApiKey
@@ -73,11 +75,19 @@ def request_api_key(
             )
 
         else:
-            return _create_api_key(
+            key = _create_api_key(
                 platform_id = payload.platform_id,
                 session = session   # pass the same session
             )
 
+            return key
+
+    except IntegrityError as e:
+        if isinstance(e.orig, ForeignKeyViolation):     # e.orig (original error)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail='A valid platform ID is needed to create a key'
+            )
 
     finally:
         session.close()
@@ -124,7 +134,6 @@ def rotate_api_keys(
         session.commit()   # Update = write operation
 
         result_mapping = result.mappings().one() if result.returns_rows else None
-        print(result_mapping)
 
 
         # create new key

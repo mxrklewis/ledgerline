@@ -26,7 +26,7 @@ Now, A platform can register, create accounts and all accounts will be tied to t
 
 ### 2. Row-Level Security instead of `WHERE` clauses in the API layer
 
-Tried the obvious thing first: add `WHERE platform_id = :current_platform` to every query at the API layer. Worked amazingly right but later realized it'd be an onboarding nightmare for any collaboraters or devs ie. someone fplatformets it on a new endpoint, or gets it wrong on a join. 
+Tried the obvious thing first: add `WHERE platform_id = :current_platform` to every query at the API layer. It was clearly the easier choice and it worked amazingly right but I later realized it'd be an onboarding nightmare for any collaboraters or devs ie. someone fplatformets it on a new endpoint, or gets it wrong on a join. 
 
 The same filter ends up copy pasted across every endpoint function creating dirty unnecessary repetition.
 
@@ -61,8 +61,11 @@ Approach:
 
 Also, Ledgerline is a financial platform. Relying on AI and ML data backfilling introduces vulnerabilities that can completely break security and privacy compliance.
 
+### 5. Cache Level Authorization
+A platform id was added in all Redis functions to transform the key from `account:balance:{account_id}` to `account:balance:{platform_id}:{account_id}` ensuring everything at the cache level is scoped to only one platform.  
 
-### 5. Implementation details that turned out to matter
+
+### 6. Implementation details that turned out to matter
 
 A few things surfaced during implementation that are worth writing down explicitly, since they are easy to get subtly wrong.
 
@@ -70,11 +73,11 @@ A few things surfaced during implementation that are worth writing down explicit
 
 RLS silently doesn't work on a superuser. 
 
-Migrations run under a superaccount role (via Alembic) and create the tables; the application connects as a separate, deliberately unprivileged Postgres role.
+Migrations run under a superaccount role (via Alembic) and create the tables; the app connects as a separate, deliberately unprivileged Postgres role.
 
 The use of `Base.metadata.create_all()` was deprecated, on purpose: if the app itself created its own tables it would own them, and RLS would need `FORCE ROW LEVEL SECURITY` just to apply to its own connections.
 
-Alembic owns schema creation. The app just queries. Smaller blast radius if the app connection is ever compromised, and one less thing to explain later.
+Alembic owns schema and table creation (though models are written in SQL Alchemy). The app just queries. Smaller blast radius if the app connection is ever compromised.
 
 
 #### b) Policy definitions live outside the migration files.
@@ -107,12 +110,12 @@ Fixed with a SQLAlchemy event listener on `after_begin`, so every new transactio
 
 ## Alternatives Considered
 
-#### Application-layer filtering only. 
+#### - Application-layer filtering only. 
 Rejected. 
 This is the first idea that caused the problem in the first place.
 
-#### Separate database per tenant.
-Strongest isolation, but not viable operationally at current scale. 
+#### - Separate database per tenant.
+Strongest isolation, but not viable and realistic in terms of operations at current scale. 
 
 
 ## Consequences

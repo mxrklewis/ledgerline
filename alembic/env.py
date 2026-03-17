@@ -23,8 +23,6 @@ load_dotenv()
 # fetch from env
 db_url = os.getenv('ALEMBIC_DATABASE_URL')
 
-print(db_url)
-
 if not db_url:
     raise ValueError('ALEMBIC_DATABASE_URL environment variable is missing!')
 

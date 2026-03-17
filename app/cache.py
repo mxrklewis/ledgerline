@@ -3,6 +3,7 @@ Redis Cache layer for account balance reads.
 
 Amounts are cached as strings (not floats) to preserve Decimal precision
 across the JSON round-trip [Good Practice]
+
 """
 
 import os
@@ -25,13 +26,15 @@ _client = redis.Redis.from_url(
 
 
 
-def _key(account_id: str) -> str:
-    return f'account:balance:{account_id}'
+# now includes platform_id for security and authorization
+
+def _key(platform_id: str, account_id: str) -> str:
+    return f'account:balance:{platform_id}:{account_id}'
 
 
-def get_balance_cached(account_id: str, db_fallback_fn):
+def get_balance_cached(platform_id: str, account_id: str, db_fallback_fn):
     
-    cached = _client.get(_key(account_id))
+    cached = _client.get(_key(platform_id, account_id))
 
     if cached is not None:
         return json.loads(cached)
@@ -40,20 +43,20 @@ def get_balance_cached(account_id: str, db_fallback_fn):
 
 
     if value is not None:
-        _client.set(_key(account_id), json.dumps(value, default=str), ex=CACHE_TTL_SECONDS)
+        _client.set(_key(platform_id, account_id), json.dumps(value, default=str), ex=CACHE_TTL_SECONDS)
 
     return value
 
 
 
 
-def set_balance_cache(account_id: str, balance: Decimal):
-    _client.set(_key(account_id), json.dumps({'account_id': account_id, 'balance': str(balance)}), ex=CACHE_TTL_SECONDS)
+def set_balance_cache(platform_id: str, account_id: str, balance: Decimal):
+    _client.set(_key(platform_id, account_id), json.dumps({'account_id': account_id, 'balance': str(balance)}), ex=CACHE_TTL_SECONDS)
 
 
 
-def invalidate_balance_cache(account_id: str):
-    _client.delete(_key(account_id))
+def invalidate_balance_cache(platform_id: str, account_id: str):
+    _client.delete(_key(platform_id, account_id))
 
 
 

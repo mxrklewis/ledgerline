@@ -103,7 +103,6 @@ def verify_api_key(
 
         # we expect one record coming back
         result_mapping = result.mappings().one()
-        print(result_mapping)
 
         api_key_record: ApiKey = result_mapping['ApiKey']
 
