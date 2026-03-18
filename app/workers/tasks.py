@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from app.workers.celeryApp import celeryApp
 
-from app.database.initialize import SessionLocal
+from app.database.initialize import SuperUserSessionLocal
 from app.database.models import (
     Transaction, 
     Account, 
@@ -36,7 +36,7 @@ def authorize_transaction(
     platform_id: str
 ):
 
-    session = SessionLocal()
+    session = SuperUserSessionLocal()
 
     try:
         txn = session.get(Transaction, transaction_id)
@@ -79,7 +79,7 @@ def settle_transaction(
     platform_id: str
 ):
 
-    session = SessionLocal()
+    session = SuperUserSessionLocal()
 
     try:
         txn = session.get(Transaction, transaction_id)
