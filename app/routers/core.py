@@ -61,6 +61,7 @@ class CreatePlatformRequest(BaseModel):
 
 
 
+
 # @limiter comes after @router
 # current rate limits are placeholders (not optimized for proper measured scale)
 
@@ -118,6 +119,22 @@ def create_transaction(
         if existing is not None:
             return {'id': existing.id, 'status': existing.status, 'idempotency_key': existing.idempotency_key}
 
+
+        # query both accounts, filtering by the active platform
+        accounts = session.query(Account).filter(
+            Account.id.in_([req.from_account_id, req.to_account_id]),
+            Account.platform_id == platform_id
+        ).all()
+
+
+        # if both accounts don't belong to this platform, abort immediately
+        if len(accounts) != 2:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail='Sender and Receiver must belong to this platform !'
+            )
+
+
         txn = Transaction(
             idempotency_key=req.idempotency_key,
             platform_id=platform_id,    # basis for RLS
@@ -130,9 +147,9 @@ def create_transaction(
 
         session.add(txn)
         session.commit()
-
         session.refresh(txn)
 
+     
         authorize_transaction.delay(txn.id)
 
         return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
@@ -140,7 +157,6 @@ def create_transaction(
 
     # platform_id = NOT NULL | Enforced by Alembic Migration (DB Layer)
     except IntegrityError as e:
-
         # catch the exact 'NOT NULL' Check Violation
         if isinstance(e.orig, CheckViolation):
             raise HTTPException(
