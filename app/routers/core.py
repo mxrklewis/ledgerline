@@ -150,7 +150,7 @@ def create_transaction(
         session.refresh(txn)
 
      
-        authorize_transaction.delay(txn.id)
+        authorize_transaction.delay(txn.id, platform_id)
 
         return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
 

@@ -9,6 +9,7 @@ The two consumers.
 import os
 import time
 
+from datetime import datetime, timezone
 from app.workers.celeryApp import celeryApp
 
 from app.database.initialize import SessionLocal
@@ -21,7 +22,6 @@ from app.database.models import (
 from app.cache import set_balance_cache
 
 
-
 SETTLEMENT_PROCESSING_SECONDS = float(os.environ.get('SETTLEMENT_PROCESSING_SECONDS', 2))
 
 
@@ -31,7 +31,11 @@ SETTLEMENT_PROCESSING_SECONDS = float(os.environ.get('SETTLEMENT_PROCESSING_SECO
     acks_late=False
 )
 
-def authorize_transaction(transaction_id: str):
+def authorize_transaction(
+    transaction_id: str,
+    platform_id: str
+):
+
     session = SessionLocal()
 
     try:
@@ -42,16 +46,22 @@ def authorize_transaction(transaction_id: str):
         txn.status = 'authorizing'
         session.commit()
 
+
         payer = session.get(Account, txn.from_account_id)
+
         if payer is None or payer.balance < txn.amount:
-            txn.status = 'failed'
+            txn.status = 'declined'  # changed from 'failed'
+            txn.declined_at = datetime.now(timezone.utc)
             session.commit()
+
             return
 
+
         txn.status = 'authorized'
+        txn.authorized_at = datetime.now(timezone.utc)
         session.commit()
 
-        settle_transaction.delay(transaction_id)
+        settle_transaction.delay(transaction_id, platform_id)
 
     finally:
         session.close()
@@ -64,7 +74,11 @@ def authorize_transaction(transaction_id: str):
     acks_late=True
 )
 
-def settle_transaction(transaction_id: str):
+def settle_transaction(
+    transaction_id: str,
+    platform_id: str
+):
+
     session = SessionLocal()
 
     try:
@@ -80,13 +94,14 @@ def settle_transaction(transaction_id: str):
         payer = session.get(Account, txn.from_account_id)
         payee = session.get(Account, txn.to_account_id)
 
-        session.add(LedgerEntry(transaction_id=txn.id, account_id=payer.id, entry_type='debit', amount=txn.amount))
-        session.add(LedgerEntry(transaction_id=txn.id, account_id=payee.id, entry_type='credit', amount=txn.amount))
+        session.add(LedgerEntry(transaction_id=txn.id, platform_id=platform_id, account_id=payer.id, entry_type='debit', amount=txn.amount))
+        session.add(LedgerEntry(transaction_id=txn.id, platform_id=platform_id, account_id=payee.id, entry_type='credit', amount=txn.amount))
 
         payer.balance = payer.balance - txn.amount
         payee.balance = payee.balance + txn.amount
 
         txn.status = 'settled'
+        txn.settled_at = datetime.now(timezone.utc)
         session.commit()
 
         set_balance_cache(payer.id, payer.balance)

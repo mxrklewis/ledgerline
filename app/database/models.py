@@ -19,6 +19,8 @@ from sqlalchemy import (
     String, DateTime, Numeric, ForeignKey, Index, UUID
 )
 
+from sqlalchemy import ForeignKeyConstraint
+
 from sqlalchemy.orm import relationship
 from app.database.initialize import Base
 
@@ -64,6 +66,7 @@ class Account(Base):
 
 
 
+
 class Transaction(Base):
     __tablename__ = 'transactions'
 
@@ -78,19 +81,41 @@ class Transaction(Base):
     amount = Column(Numeric(18, 2), nullable=False)
     currency = Column(String, nullable=False, default='USD')
 
+
     # submitted -> authorizing -> authorized -> settling -> settled
     #                        OR              -> failed (insufficient funds)
     status = Column(String, nullable=False, default='submitted')
 
     created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    authorized_at = Column(DateTime(timezone=True))
+    declined_at = Column(DateTime(timezone=True))
+    settled_at = Column(DateTime(timezone=True))
+
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
 
     # each transaction has 2 ledger entries
     ledger_entries = relationship('LedgerEntry', back_populates='transaction', cascade='all, delete-orphan')
 
 
+    __table_args__ = (
+        # enforce that the sender account belongs to this platform
+        ForeignKeyConstraint(
+            ['from_account_id', 'platform_id'],
+            ['accounts.id', 'accounts.platform_id']
+        ),
+        # enforce that the receiver account ALSO belongs to this exact same platform
+        ForeignKeyConstraint(
+            ['to_account_id', 'platform_id'],
+            ['accounts.id', 'accounts.platform_id']
+        ),
+    )
+
+
 # remember: idx format (table name)_(column name)
 Index('idx_transactions_idempotency_key', Transaction.idempotency_key)
+
 
 
 

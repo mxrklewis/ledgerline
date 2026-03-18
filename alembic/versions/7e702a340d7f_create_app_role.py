@@ -1,9 +1,10 @@
-"""create_app_role
+"""
+create_app_role
 
 Revision ID: 7e702a340d7f
 Revises: 922995b00c7c
-Create Date: 2026-09-10 19:36:13.287798
 
+Provisions an app user role to connect to the db
 """
 
 import os
