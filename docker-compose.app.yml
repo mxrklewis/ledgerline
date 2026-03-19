@@ -1,6 +1,6 @@
-# =====================================================
-#  Local Infrastructure: API and Celery Workers
-# =====================================================
+# =================================================================
+#  Local Infrastructure: API and Celery Workers (+ Jaeger)
+# =================================================================
 services:
   api:
     build:
@@ -11,6 +11,10 @@ services:
 
     env_file:
       - .env
+
+    # For Otel 
+    environment:
+      - OTEL_SERVICE_NAME=API
 
     ports:
       - '${API_PORT:-8000}:8000'
@@ -26,8 +30,9 @@ services:
     networks:
       - public-network
       - private-network
-  
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+    # add Otel instrumentation for observability
+    command: opentelemetry-instrument uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     
     depends_on:
       postgres: { condition: service_healthy }
@@ -46,6 +51,9 @@ services:
     env_file:
       - .env
 
+    environment:
+      - OTEL_SERVICE_NAME=Authorization Queue
+
     volumes:
       - ./app:/code/app
       - ./tests:/code/tests
@@ -54,7 +62,7 @@ services:
     networks:
       - private-network
   
-    command: celery -A app.workers.celeryApp worker -Q authorization -n authorization@%h --loglevel=INFO --concurrency=4
+    command: opentelemetry-instrument celery -A app.workers.celeryApp worker -Q authorization -n authorization@%h --loglevel=INFO --concurrency=4
     
     depends_on:
       postgres: { condition: service_healthy }
@@ -73,6 +81,9 @@ services:
     env_file:
       - .env
 
+    environment:
+      - OTEL_SERVICE_NAME=Settlement Queue
+
     volumes:
       - ./app:/code/app
       - ./tests:/code/tests
@@ -83,13 +94,35 @@ services:
   
     # concurrency=1 on purpose: makes settlement backpressure (Incident 01)
     # easy to trigger deliberately rather than needing a huge load generator.
-    command: celery -A app.workers.celeryApp worker -Q settlement -n settlement@%h --loglevel=INFO --concurrency=1
+    command: opentelemetry-instrument celery -A app.workers.celeryApp worker -Q settlement -n settlement@%h --loglevel=INFO --concurrency=1
     
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+
+
+  # OTel Backend
+  jaeger:
+    image: jaegertracing/jaeger:2.20.0
+
+    container_name: ledgerline-jaeger
+
+    ports:
+      - "16686:16686" # web UI
+      - "4317:4317"   # gRPC receiver
+      - "4318:4318"   # HTTP receiver
+    
+
+    volumes:
+      - ./app/telemetry/jaeger-config.yaml:/jaeger/config.yaml
+
+    command: ["--config", "/jaeger/config.yaml"]  # uses location of volume
+
+    networks:
+      - public-network
+      - private-network
 
 
 
