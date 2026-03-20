@@ -105,6 +105,15 @@ One stack for traces, logs, and metrics means one place to correlate all three i
 Runs without the overhead of standing up and maintaining several disconnected backends.
 
 
+### 7. Platform Tracing middleware
+
+Middleware wraps every incoming request and:
+
+- Tracks the `platform_id` for each request.
+- Binds the platform id into each trace making easier to filter traces by the caller.
+- Binds the trace id into each response, so a response can be tied back to exactly what happened server-side for that call.
+
+
 ## Consequences
 
 #### Positive

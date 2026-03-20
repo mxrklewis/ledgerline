@@ -5,24 +5,18 @@ Ledgerline: Rate Limiting
 from fastapi import Request
 from slowapi import Limiter
 
-from dataclasses import dataclass
+from fastapi.security import HTTPAuthorizationCredentials
 from app.dependencies.auth import verify_api_key
 
 
 def prepare_header_for_verification(header):
-    scheme_ = header[:6]
-    token = header[7:]
+    scheme_ = header[:6] if header is not None else None
+    token = header[7:] if header is not None else None
 
-    @dataclass
-    class Cred:
-        scheme: str 
-        credentials: str 
-
-    return Cred(
+    return HTTPAuthorizationCredentials(
         scheme=scheme_,
         credentials=token
     )
-
 
     
 
