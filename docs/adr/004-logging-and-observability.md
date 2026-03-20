@@ -78,12 +78,31 @@ Two approaches to OTel instrumentation were considered:
 
 Auto-instrumentation was chosen. It provides tracing coverage across the whole system immediately, without every service owner hand-rolling spans, freeing effort for the parts of observability that actually need human judgement (dashboards, alerting thresholds, which spans matter) rather than boilerplate instrumentation.
 
-
 Also decided to focus on traces and logs for now, then metrics later when we actually need them.
+
 
 ### 5. Jaeger as the local trace backend
 
-A local **Jaeger** collector is used as the tracing backend, configured to filter out noise (health checks, internal polling, etc.) so what's visible is signal (real request traces) instead of a flood of spans nobody cares about.
+A local **Jaeger** collector was used as the tracing backend, configured to filter out noise (health checks, internal polling, etc.) so what's visible is signal (real request traces) instead of a flood of spans nobody cares about. 
+
+This worked fine as a first pass and validated that the tracing approach was sound, but it only gave us traces; logs still lived elsewhere, and metrics weren't part of the picture at all (we'd earlier on stated they'd be "worked on later"). 
+
+Running it as a standalone piece also meant one more thing to maintain in isolation rather than as part of observability as a whole.
+
+
+### 6. Grafana LGTM stack for the unified observability backend
+
+It was decided, to move on from Jaeger and onto the Grafana LGTM stack, and the introduction of 'metrics observability' is the big shift.
+
+Metrics were deliberately deferred earlier, and LGTM is what allows deferral to end. CPU time, memory/RAM usage, and other resource-level signals are now available alongside traces and logs, instead of those living in a separate system or not existing at all.
+
+A few things made this the right call over sticking with Jaeger plus a separate metrics tool:
+
+#### - Unified
+One stack for traces, logs, and metrics means one place to correlate all three instead of jumping between tools to reconstruct what happened.
+
+#### - Lightweight 
+Runs without the overhead of standing up and maintaining several disconnected backends.
 
 
 ## Consequences
