@@ -6,8 +6,7 @@ import os
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-
+from fastapi import FastAPI, Request
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -16,7 +15,15 @@ from app.database.initialize import init_db
 from app.routers import core, dependencies
 from app.cache import healthcheck as redis_healthcheck
 
-from app.dependencies.ratelimiter import id_limiter, ip_limiter
+from opentelemetry import trace
+from opentelemetry.trace import format_trace_id
+
+from app.dependencies.auth import verify_api_key
+from app.dependencies.ratelimiter import (
+    id_limiter, 
+    ip_limiter, 
+    get_id
+)
 
 
 APP_NAME = os.environ.get('APP_NAME', 'My Api')
@@ -59,10 +66,40 @@ app.add_exception_handler(
 
 
 
+# add a platform ID to every trace and a Trace ID to every response for easier auditing
+@app.middleware("http")
+
+async def platform_tracing_middleware(request: Request, call_next):
+
+    current_span = trace.get_current_span()
+    span_context = current_span.get_span_context()
+
+    # some requests might not be authenticated
+    try:
+        platform_id = get_id(request=request)  
+
+    except Exception as e:
+        platform_id = None
+
+    # tag the span with tenant info, if recording
+    if current_span.is_recording():
+        if platform_id is not None:
+            current_span.set_attribute("platform_id", platform_id)
+
+
+    response = await call_next(request)
+
+    # attach the Trace ID to the response
+    if span_context is not None and span_context.is_valid:
+        response.headers["X-Trace-ID"] = format_trace_id(span_context.trace_id)
+
+    return response
+
+
+
 # include API routers
 app.include_router(core.router, tags = ['main'])
 app.include_router(dependencies.router, tags = ['dependencies'])
-
 
 
 
@@ -73,7 +110,6 @@ def health():
         'api': 'ok', 
         'redis': redis_healthcheck()
     }
-
 
 
 @app.get('/')

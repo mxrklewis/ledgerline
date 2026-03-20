@@ -33,3 +33,11 @@ httpx==0.28.1
 
 # rate-limiting
 slowapi==0.1.9
+
+
+# logging
+structlog==24.4.0
+
+# observability
+opentelemetry-distro[otlp]==0.65b0
+opentelemetry-instrumentation-system-metrics==0.65b0
