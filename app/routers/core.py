@@ -41,6 +41,10 @@ router = APIRouter()
 
 
 
+TEST_RATE_LIMIT = '500/minute'  # allows us to load test efficiently
+
+
+
 class CreateTransactionRequest(BaseModel):
     idempotency_key: str
 
@@ -67,7 +71,7 @@ class CreatePlatformRequest(BaseModel):
 
 
 @router.post('/platforms', status_code=201)
-@ip_limiter.limit('5/minute')  # no concept of platform id here   
+@ip_limiter.limit(TEST_RATE_LIMIT)  # no concept of platform id here   
 
 def create_platform(
     request: Request,
@@ -98,7 +102,7 @@ def create_platform(
 
 
 @router.post('/transactions', status_code=201)
-@ip_limiter.limit('5/minute')
+@ip_limiter.limit(TEST_RATE_LIMIT)
 
 def create_transaction(
     request: Request,
@@ -171,7 +175,7 @@ def create_transaction(
 
 
 @router.get('/transactions/{transaction_id}')
-@ip_limiter.limit('5/minute')
+@ip_limiter.limit(TEST_RATE_LIMIT)
 
 def get_transaction(
     request: Request,
@@ -210,7 +214,6 @@ def get_transaction(
 
 
 @router.get('/transactions')
-@ip_limiter.limit('5/minute')
 
 def list_transactions(
     request: Request,
@@ -245,7 +248,7 @@ def list_transactions(
 
 
 @router.post('/accounts', status_code=201)
-@ip_limiter.limit('5/minute')
+@ip_limiter.limit(TEST_RATE_LIMIT)
 
 def create_account(
     request: Request,
@@ -290,7 +293,7 @@ def create_account(
 
 
 @router.get('/accounts')
-@id_limiter.limit('5/minute')  # must be below @router
+@id_limiter.limit(TEST_RATE_LIMIT)  # must be below @router
 
 def list_accounts(
     request: Request,
@@ -318,7 +321,7 @@ def list_accounts(
 
 
 @router.get('/accounts/{account_id}/balance')
-@ip_limiter.limit('5/minute')
+@ip_limiter.limit(TEST_RATE_LIMIT)
 
 def get_balance(
     request: Request,

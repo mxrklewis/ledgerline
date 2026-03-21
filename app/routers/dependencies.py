@@ -4,7 +4,7 @@ Ledgerline: API Extras
 Holds all endpoints that support the fucntioning of ledgerline
 """
 
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, status, Request
 from pydantic import BaseModel
 
 from datetime import datetime, timezone, timedelta
@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from psycopg.errors import ForeignKeyViolation
 
 from app.dependencies.auth import _create_api_key, verify_api_key
-from app.database.models import ApiKey
+from app.dependencies.ratelimiter import id_limiter, ip_limiter
 
 
 router = APIRouter()
@@ -25,7 +25,7 @@ router = APIRouter()
 
 MAX_KEY_LIMIT = 1
 GRACE_PERIOD = 24   # in hours
-
+TEST_RATE_LIMIT = '500/minute'  # allows us to load test efficiently
 
 
 class ApiKeyRequest(BaseModel):
@@ -38,9 +38,11 @@ class ApiKeyRequest(BaseModel):
     '/api-key',
     status_code = status.HTTP_201_CREATED
 )
+@ip_limiter.limit(TEST_RATE_LIMIT)
 
 def request_api_key(
-    payload: ApiKeyRequest  # users send a JSON Body (not params)
+    payload: ApiKeyRequest,  # users send a JSON Body (not params)
+    request: Request
 ):
     """
     Request an API Key
@@ -100,9 +102,11 @@ def request_api_key(
     '/api-key/rotate',
     status_code = status.HTTP_201_CREATED,
 )
+@ip_limiter.limit(TEST_RATE_LIMIT)
 
 def rotate_api_keys(
-    platform_id: str = Depends(verify_api_key)  # only verified platforms can rotate keys
+    request: Request,
+    platform_id: str = Depends(verify_api_key),  # only verified platforms can rotate keys
 ):
     """
     Rotate API Keys

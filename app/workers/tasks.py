@@ -104,8 +104,8 @@ def settle_transaction(
         txn.settled_at = datetime.now(timezone.utc)
         session.commit()
 
-        set_balance_cache(payer.id, payer.balance)
-        set_balance_cache(payee.id, payee.balance)
+        set_balance_cache(platform_id, payer.id, payer.balance)
+        set_balance_cache(platform_id, payee.id, payee.balance)
 
     finally:
         session.close()
