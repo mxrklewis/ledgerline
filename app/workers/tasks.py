@@ -36,9 +36,8 @@ def authorize_transaction(
     platform_id: str
 ):
 
-    session = SuperUserSessionLocal()
+    with SuperUserSessionLocal() as session: 
 
-    try:
         txn = session.get(Transaction, transaction_id)
         if txn is None:
             return
@@ -63,9 +62,6 @@ def authorize_transaction(
 
         settle_transaction.delay(transaction_id, platform_id)
 
-    finally:
-        session.close()
-
 
 
 
@@ -79,9 +75,8 @@ def settle_transaction(
     platform_id: str
 ):
 
-    session = SuperUserSessionLocal()
-
-    try:
+    with SuperUserSessionLocal() as session: 
+        
         txn = session.get(Transaction, transaction_id)
         if txn is None:
             return
@@ -106,6 +101,3 @@ def settle_transaction(
 
         set_balance_cache(platform_id, payer.id, payer.balance)
         set_balance_cache(platform_id, payee.id, payee.balance)
-
-    finally:
-        session.close()

@@ -7,6 +7,8 @@ import os
 from sqlalchemy import create_engine, text, event
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
+from contextlib import contextmanager
+
 
 
 # To be used by App (Follows RLS)
@@ -58,11 +60,16 @@ def init_db():
     return
 
 
+
 def get_db():
     session = SessionLocal()
 
     try:
         yield session
+
+    except Exception as e:
+        session.rollback()
+        raise
 
     finally:
         session.close()

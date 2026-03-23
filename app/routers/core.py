@@ -17,12 +17,13 @@ from pydantic import BaseModel
 
 from decimal import Decimal
 from sqlalchemy import select, text
+from sqlalchemy.orm import Session
 from typing import Annotated
 
 from sqlalchemy.exc import IntegrityError
 from psycopg.errors import CheckViolation, UniqueViolation
 
-from app.database.initialize import SessionLocal
+from app.database.initialize import get_db
 from app.database.models import (
     Account, 
     Transaction,
@@ -71,49 +72,45 @@ class CreatePlatformRequest(BaseModel):
 # @limiter comes after @router
 # current rate limits are placeholders (not optimized for proper measured scale)
 
+
 @router.post('/platforms', status_code=201)
 @ip_limiter.limit(TEST_RATE_LIMIT)  # no concept of platform id here   
 
 def create_platform(
     request: Request,
-    req: CreatePlatformRequest
+    req: CreatePlatformRequest,
+    session: Session = Depends(get_db)
 ):
-    
-    session = SessionLocal()
 
-    try:
-        # check email then insert (DB LEVEL Constraint Won't work for our setup)
-        existing = session.execute(
-            select(Platform).where(Platform.email == req.email)
-        ).scalar_one_or_none()
+    # check email then insert (DB LEVEL Constraint Won't work for our setup)
+    existing = session.execute(
+        select(Platform).where(Platform.email == req.email)
+    ).scalar_one_or_none()
 
 
-        if existing is not None:
-            # Eventually include some sort of verification to ensure platform actually owns the email
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail='A Platform registered with this email already exists'
-            )   
+    if existing is not None:
+        # Eventually include some sort of verification to ensure platform actually owns the email
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='A Platform registered with this email already exists'
+        )   
 
 
-        account = Platform(
-            name=req.name,
-            email=req.email 
-        )
+    account = Platform(
+        name=req.name,
+        email=req.email 
+    )
 
-        session.add(account)
-        session.commit()
+    session.add(account)
+    session.commit()
 
-        session.refresh(account)
+    session.refresh(account)
 
-        return {
-            'id': account.id, 
-            'name': account.name,
-            'email': account.email
-        }    
-
-    finally:
-        session.close()
+    return {
+        'id': account.id, 
+        'name': account.name,
+        'email': account.email
+    }    
 
 
 
@@ -124,11 +121,11 @@ def create_platform(
 def create_transaction(
     request: Request,
     req: CreateTransactionRequest,
-    platform_id: str = Depends(verify_api_key)
+    platform_id: str = Depends(verify_api_key),
+    session: Session = Depends(get_db)
 ):
 
-    session = SessionLocal()
-
+    # add id context to the session to enable RLS to work | exists in all endpoints needing RLS
     session.info['platform_id'] = platform_id
 
     try:
@@ -184,9 +181,6 @@ def create_transaction(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail='Missing platform id: Each transaction must come from a verified platform'
             )
-        
-    finally:
-        session.close()
 
 
 
@@ -197,35 +191,30 @@ def create_transaction(
 def get_transaction(
     request: Request,
     transaction_id: str,
-    platform_id: str = Depends(verify_api_key)
+    platform_id: str = Depends(verify_api_key),
+    session: Session = Depends(get_db)
 ):
-    
-    session = SessionLocal()
 
     session.info['platform_id'] = platform_id
 
-    try:
-        txn = session.get(Transaction, transaction_id)
+    txn = session.get(Transaction, transaction_id)
 
-        if txn is None:
-            raise HTTPException(
-                status_code=404, 
-                detail='transaction not found'
-            )
+    if txn is None:
+        raise HTTPException(
+            status_code=404, 
+            detail='transaction not found'
+        )
 
-        return {
-            'id': txn.id,
-            'status': txn.status,
-            'from_account_id': txn.from_account_id,
-            'to_account_id': txn.to_account_id,
-            'amount': str(txn.amount),
-            'currency': txn.currency,
-            'idempotency_key': txn.idempotency_key,
-            'created_at': txn.created_at.isoformat(),
-        }
-    
-    finally:
-        session.close()
+    return {
+        'id': txn.id,
+        'status': txn.status,
+        'from_account_id': txn.from_account_id,
+        'to_account_id': txn.to_account_id,
+        'amount': str(txn.amount),
+        'currency': txn.currency,
+        'idempotency_key': txn.idempotency_key,
+        'created_at': txn.created_at.isoformat(),
+    }
 
 
 
@@ -237,30 +226,24 @@ def list_transactions(
     request: Request,
     limit: int = 50, 
     offset: int = 0,
-    platform_id: str = Depends(verify_api_key)
+    platform_id: str = Depends(verify_api_key),
+    session: Session = Depends(get_db)
 ):
     
-    session = SessionLocal()
-
     session.info['platform_id'] = platform_id
 
-    try:
-        txns = session.execute(
-            select(Transaction).order_by(Transaction.created_at.desc()).limit(limit).offset(offset)
-        ).scalars().all()
+    txns = session.execute(
+        select(Transaction).order_by(Transaction.created_at.desc()).limit(limit).offset(offset)
+    ).scalars().all()
 
-        return [{
-                'id': t.id,
-                'status': t.status, 
-                'amount': str(t.amount), 
-                'created_at': t.created_at.isoformat()
-            } 
+    return [{
+            'id': t.id,
+            'status': t.status, 
+            'amount': str(t.amount), 
+            'created_at': t.created_at.isoformat()
+        } 
 
-            for t in txns]
-
-    finally:
-        session.close()
-
+        for t in txns]
 
 
 
@@ -271,10 +254,9 @@ def list_transactions(
 def create_account(
     request: Request,
     req: CreateAccountRequest,
-    platform_id: str = Depends(verify_api_key)
-):
-    
-    session = SessionLocal()
+    platform_id: str = Depends(verify_api_key),
+    session: Session = Depends(get_db)
+):  
 
     session.info['platform_id'] = platform_id
 
@@ -316,11 +298,6 @@ def create_account(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail='Missing platform id: Each account must be tied to a verified platform'
             )
-            
-
-    finally:
-        session.close()
-
 
 
 
@@ -330,25 +307,21 @@ def create_account(
 
 def list_accounts(
     request: Request,
-    platform_id: str = Depends(verify_api_key)
+    platform_id: str = Depends(verify_api_key),
+    session: Session = Depends(get_db)
 ):   
-  
-    session = SessionLocal()
 
     session.info['platform_id'] = platform_id
 
-    try:
-        accounts = session.execute(select(Account)).scalars().all()
-        return [{
-                'id': a.id, 
-                'owner_name': a.owner_name, 
-                'balance': str(a.balance) 
-            } 
+    accounts = session.execute(select(Account)).scalars().all()
 
-            for a in accounts]
+    return [{
+            'id': a.id, 
+            'owner_name': a.owner_name, 
+            'balance': str(a.balance) 
+        } 
 
-    finally:
-        session.close()
+        for a in accounts]
 
 
 
@@ -359,22 +332,20 @@ def list_accounts(
 def get_balance(
     request: Request,
     account_id: str,
-    platform_id: str = Depends(verify_api_key)
+    platform_id: str = Depends(verify_api_key),
+    session: Session = Depends(get_db)
 ):
 
     def db_fallback():
-        session = SessionLocal()
-
         session.info['platform_id'] = platform_id
+        
+        account = session.get(Account, account_id)
+        
+        if account is None:
+            return None
 
-        try:
-            account = session.get(Account, account_id)
-            if account is None:
-                return None
-            return {'account_id': account.id, 'balance': str(account.balance)}
-
-        finally:
-            session.close()
+        return {'account_id': account.id, 
+                'balance': str(account.balance)}
 
 
     result = get_balance_cached(platform_id, account_id, db_fallback)

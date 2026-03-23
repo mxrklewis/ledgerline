@@ -9,8 +9,9 @@ from pydantic import BaseModel
 
 from datetime import datetime, timezone, timedelta
 
-from app.database.initialize import SessionLocal
+from app.database.initialize import get_db
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from sqlalchemy.exc import IntegrityError
 from psycopg.errors import ForeignKeyViolation
@@ -42,13 +43,12 @@ class ApiKeyRequest(BaseModel):
 
 def request_api_key(
     payload: ApiKeyRequest,  # users send a JSON Body (not params)
-    request: Request
+    request: Request,
+    session: Session = Depends(get_db)
 ):
     """
     Request an API Key
     """
-
-    session = SessionLocal()
 
     try:
         result = session.execute(
@@ -91,9 +91,6 @@ def request_api_key(
                 detail='A valid platform ID is needed to create a key'
             )
 
-    finally:
-        session.close()
-
 
 
 
@@ -107,46 +104,40 @@ def request_api_key(
 def rotate_api_keys(
     request: Request,
     platform_id: str = Depends(verify_api_key),  # only verified platforms can rotate keys
+    session: Session = Depends(get_db)
 ):
     """
     Rotate API Keys
     """
 
-    session = SessionLocal()
-    
-    try:
-        # softly revoke | schedule an expiry of the existing key(s)
-        # existing keys are valid for some time before they become unusable
+    # softly revoke | schedule an expiry of the existing key(s)
+    # existing keys are valid for some time before they become unusable
 
-        scheduled_expiry = datetime.now(timezone.utc) + timedelta(hours=GRACE_PERIOD)
+    scheduled_expiry = datetime.now(timezone.utc) + timedelta(hours=GRACE_PERIOD)
 
-        result = session.execute(
-            text("""
-                    UPDATE api_keys
-                    SET expires_at = :scheduled_expiry 
-                        WHERE platform_id = :platform_id
-                        AND revoked_at IS NULL 
-                        AND expires_at IS NULL;   -- checks only non rotated keys
-            """),
+    result = session.execute(
+        text("""
+                UPDATE api_keys
+                SET expires_at = :scheduled_expiry 
+                    WHERE platform_id = :platform_id
+                    AND revoked_at IS NULL 
+                    AND expires_at IS NULL;   -- checks only non rotated keys
+        """),
 
-            params = {
-                'platform_id': platform_id,
-                'scheduled_expiry': scheduled_expiry
-            }
+        params = {
+            'platform_id': platform_id,
+            'scheduled_expiry': scheduled_expiry
+        }
+    )
+
+    session.commit()   # Update = write operation
+
+    result_mapping = result.mappings().one() if result.returns_rows else None
+
+
+    # create new key
+    return request_api_key(
+        ApiKeyRequest(
+            platform_id = platform_id
         )
-
-        session.commit()   # Update = write operation
-
-        result_mapping = result.mappings().one() if result.returns_rows else None
-
-
-        # create new key
-        return request_api_key(
-            ApiKeyRequest(
-                platform_id = platform_id
-            )
-        )
-
-
-    finally:
-        session.close()
+    )
