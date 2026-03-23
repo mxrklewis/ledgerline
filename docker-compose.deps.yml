@@ -1,6 +1,6 @@
-# =====================================================
-#  Imported Infrastructure: Redis + Rabbit MQ
-# =====================================================
+# ================================================================
+#  Imported Infrastructure: Redis + Rabbit MQ + Grafana LGTM
+# ================================================================
 services:
   redis:
     image: redis:7-alpine
@@ -86,6 +86,23 @@ services:
     restart: unless-stopped
 
 
+  
+    # OTel Backend (Observability Stack)
+  observability:
+    image: grafana/otel-lgtm:latest
+    
+    container_name: ledgerline-observability
+    
+    ports:
+      - "3000:3000"   # Grafana UI
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+
+    networks:
+      - public-network
+      - private-network
+
+  
 
 
 volumes:

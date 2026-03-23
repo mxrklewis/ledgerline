@@ -101,22 +101,31 @@ services:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
-
-
-  # OTel Backend (Observability Stack)
-  observability:
-    image: grafana/otel-lgtm:latest
     
-    container_name: ledgerline-observability
+
+  flower:
+    image: mher/flower:2.0
+
+    container_name: ledgerline-flower
+    
+    environment:
+      - CELERY_BROKER_URL=${RABBITMQ_URL}  # reads celery events
+      
+      - FLOWER_BROKER_API=${RABBITMQ_API}
+      - FLOWER_BASIC_AUTH=${FLOWER_CREDENTIALS}
     
     ports:
-      - "3000:3000"   # Grafana UI
-      - "4317:4317"   # OTLP gRPC
-      - "4318:4318"   # OTLP HTTP
-
+      - "5555:5555"
+    
+    depends_on:
+      redis:
+        condition: service_healthy
+    
     networks:
-      - public-network
       - private-network
+      - public-network
+
+
 
 
 
