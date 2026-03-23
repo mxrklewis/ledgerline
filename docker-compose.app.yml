@@ -92,9 +92,9 @@ services:
     networks:
       - private-network
   
-    # concurrency=1 on purpose: makes settlement backpressure (Incident 01)
+    # concurrency=1 on purpose: makes settlement backpressure 
     # easy to trigger deliberately rather than needing a huge load generator.
-    command: opentelemetry-instrument celery -A app.workers.celeryApp worker -Q settlement -n settlement@%h --loglevel=INFO --concurrency=1
+    command: opentelemetry-instrument celery -A app.workers.celeryApp worker -Q settlement -n settlement@%h --loglevel=INFO --concurrency=4
     
     depends_on:
       postgres: { condition: service_healthy }
