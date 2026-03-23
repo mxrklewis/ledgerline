@@ -38,11 +38,18 @@ class Platform(Base):
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name = Column(String, nullable=False)
+    email = Column(String(255), unique=True, nullable=False)  # strictly 255 or less chars
+
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     # one platform can have multiple accounts
     # the 'cascade' section: deleting a platform deletes all associated accounts
     accounts = relationship('Account', back_populates='platform', cascade='all, delete-orphan')
+
+
+# remember: idx format (table name)_(column name)
+Index('idx_platforms_email', Platform.email)
+
 
 
 
@@ -54,6 +61,7 @@ class Account(Base):
 
     platform_id = Column(String, ForeignKey("platforms.id"), nullable=True)  # allows for existing data
     owner_name = Column(String, nullable=False)
+    email = Column(String(255), unique=True, nullable=False) 
     
     balance = Column(Numeric(18, 2), nullable=False, default=Decimal('0.00'))
     created_at = Column(DateTime(timezone=True), default=utcnow)
@@ -62,6 +70,9 @@ class Account(Base):
     # one account can only belong in one platform
     # no 'cascade delete': deleting an account should not delete a platform
     platform = relationship('Platform', back_populates='accounts')
+
+
+Index('idx_accounts_email', Account.email)
 
 
 
@@ -99,23 +110,7 @@ class Transaction(Base):
     ledger_entries = relationship('LedgerEntry', back_populates='transaction', cascade='all, delete-orphan')
 
 
-    __table_args__ = (
-        # enforce that the sender account belongs to this platform
-        ForeignKeyConstraint(
-            ['from_account_id', 'platform_id'],
-            ['accounts.id', 'accounts.platform_id']
-        ),
-        # enforce that the receiver account ALSO belongs to this exact same platform
-        ForeignKeyConstraint(
-            ['to_account_id', 'platform_id'],
-            ['accounts.id', 'accounts.platform_id']
-        ),
-    )
-
-
-# remember: idx format (table name)_(column name)
 Index('idx_transactions_idempotency_key', Transaction.idempotency_key)
-
 
 
 

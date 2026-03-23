@@ -20,8 +20,6 @@ VALID_TEST_KEY = os.environ.get('ACTIVE_KEY')
 INACTIVE_TEST_KEY = os.environ.get('EXPIRED_KEY')
 
 
-
-
 client = TestClient(app)
 
 

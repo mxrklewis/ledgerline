@@ -20,7 +20,7 @@ from sqlalchemy import select, text
 from typing import Annotated
 
 from sqlalchemy.exc import IntegrityError
-from psycopg.errors import CheckViolation
+from psycopg.errors import CheckViolation, UniqueViolation
 
 from app.database.initialize import SessionLocal
 from app.database.models import (
@@ -57,18 +57,19 @@ class CreateTransactionRequest(BaseModel):
 
 class CreateAccountRequest(BaseModel):
     owner_name: str
+    email: str
     initial_balance: Decimal = Decimal("0.00")
 
 
 class CreatePlatformRequest(BaseModel):
     name: str
+    email: str
 
 
 
 
 # @limiter comes after @router
 # current rate limits are placeholders (not optimized for proper measured scale)
-
 
 @router.post('/platforms', status_code=201)
 @ip_limiter.limit(TEST_RATE_LIMIT)  # no concept of platform id here   
@@ -81,8 +82,23 @@ def create_platform(
     session = SessionLocal()
 
     try:
+        # check email then insert (DB LEVEL Constraint Won't work for our setup)
+        existing = session.execute(
+            select(Platform).where(Platform.email == req.email)
+        ).scalar_one_or_none()
+
+
+        if existing is not None:
+            # Eventually include some sort of verification to ensure platform actually owns the email
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail='A Platform registered with this email already exists'
+            )   
+
+
         account = Platform(
-            name=req.name, 
+            name=req.name,
+            email=req.email 
         )
 
         session.add(account)
@@ -92,8 +108,9 @@ def create_platform(
 
         return {
             'id': account.id, 
-            'name': account.name
-        }            
+            'name': account.name,
+            'email': account.email
+        }    
 
     finally:
         session.close()
@@ -102,7 +119,7 @@ def create_platform(
 
 
 @router.post('/transactions', status_code=201)
-@ip_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(TEST_RATE_LIMIT)
 
 def create_transaction(
     request: Request,
@@ -175,7 +192,7 @@ def create_transaction(
 
 
 @router.get('/transactions/{transaction_id}')
-@ip_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(TEST_RATE_LIMIT)
 
 def get_transaction(
     request: Request,
@@ -214,6 +231,7 @@ def get_transaction(
 
 
 @router.get('/transactions')
+@id_limiter.limit(TEST_RATE_LIMIT)
 
 def list_transactions(
     request: Request,
@@ -248,7 +266,7 @@ def list_transactions(
 
 
 @router.post('/accounts', status_code=201)
-@ip_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(TEST_RATE_LIMIT)
 
 def create_account(
     request: Request,
@@ -261,8 +279,22 @@ def create_account(
     session.info['platform_id'] = platform_id
 
     try:
+         # check email then insert (DB LEVEL Constraint Won't work for our setup)
+        existing = session.execute(
+            select(Account).where(Account.email == req.email)
+        ).scalar_one_or_none()
+
+
+        if existing is not None:
+            # We get this details from platform: it is not our job to ensure account email belongs to the right account
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail='An account registered with this email already exists'
+            )   
+        
         account = Account(
             owner_name=req.owner_name, 
+            email=req.email,
             platform_id=platform_id,    # basis for RLS
             balance=req.initial_balance
         )
@@ -273,6 +305,7 @@ def create_account(
         return {
             'id': account.id, 
             'owner_name': account.owner_name,
+            'email': account.email,
             'balance': str(account.balance)
         }
 
@@ -321,7 +354,7 @@ def list_accounts(
 
 
 @router.get('/accounts/{account_id}/balance')
-@ip_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(TEST_RATE_LIMIT)
 
 def get_balance(
     request: Request,

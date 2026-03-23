@@ -9,6 +9,8 @@ import requests
 from decimal import Decimal
 from locust import HttpUser, task, between, events
 
+from datetime import datetime
+
 
 # pool sizing for the one-time setup
 N_PLATFORMS = 5
@@ -37,6 +39,9 @@ def _headers(api_key):
 
 
 
+def _add_time():
+    return datetime.now()
+
 
 @events.test_start.add_listener
 
@@ -56,7 +61,7 @@ def on_test_start(environment, **kwargs):
 
         platform_resp = requests.post(
             f'{base_url}/platforms',
-            json={'name': f'Platform {i}'},
+            json={'name': f'Platform {i}', 'email': f'platform{i}-{_add_time()}@mail.com'}, # we use add_time for a unique email
         )
 
         platform_resp.raise_for_status()
@@ -82,6 +87,7 @@ def on_test_start(environment, **kwargs):
             account_resp = requests.post(
                 f'{base_url}/accounts',
                 json={'owner_name': f'plat00{i}-acct{j}', 
+                      'email': f'plat00{i}-acct{j}-{_add_time()}@mail.com',
                       'initial_balance': STARTING_BALANCE
                     },
                 headers=_headers(api_key),
@@ -169,10 +175,11 @@ class LedgerlineUser(HttpUser):
         """
 
         owner_name = f'dynamic-account-{uuid.uuid4().hex[:8]}'
+        owner_email = f'dynamic-account-{uuid.uuid4().hex[:8]}-{_add_time}@mail.com'
 
         resp = self.client.post(
             '/accounts',
-            json={'owner_name': owner_name, 'initial_balance': '0.00'},
+            json={'owner_name': owner_name, 'email': owner_email, 'initial_balance': '0.00'},
             headers=_headers(self.api_key),
             name='/accounts [create]',
         )
