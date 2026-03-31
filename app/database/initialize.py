@@ -5,33 +5,43 @@ Ledgerline: Postgres Connection
 import os
 
 from sqlalchemy import create_engine, text, event
-from sqlalchemy.orm import declarative_base, sessionmaker, Session
+
+from sqlalchemy.ext.asyncio import (
+    create_async_engine, 
+    AsyncSession,
+    async_sessionmaker
+)
+
+
+from sqlalchemy.orm import declarative_base, Session, sessionmaker
 
 from contextlib import contextmanager
 
 
 
-# To be used by App (Follows RLS)
+# To be used by App (Follows RLS) | uses pyscopg-3 async 
+
 DATABASE_URL = os.environ.get(
     'DATABASE_URL', 'postgresql+psycopg://ledgerline:ledgerline@postgres:5432/ledgerline'
 )
 
-engine = create_engine(
+engine = create_async_engine(
     DATABASE_URL, 
     pool_size=10, 
     max_overflow=5, 
     pool_pre_ping=True
 )
 
-SessionLocal = sessionmaker(
+AsyncSessionLocal = async_sessionmaker(
     bind=engine, 
     autoflush=False, 
-    autocommit=False
+    autocommit=False,
+    expire_on_commit=False  # prevents MissingGreenlet errors
 )
 
 
 
-# To be used by Background Workers & Service Roles (Bypasses RLS)
+# To be used by Background Workers & Service Roles (Bypasses RLS) | Remains sync
 SUPERUSER_DATABASE_URL = os.environ.get(
     'SUPERUSER_DATABASE_URL', 'postgresql+psycopg://ledgerline:ledgerline@postgres:5432/ledgerline'
 )
@@ -51,34 +61,35 @@ SuperUserSessionLocal = sessionmaker(
 
 
 
-
 Base = declarative_base()
 
 
-def init_db():
+async def init_db():
     # DO NOT USE Base.metadata.create_all() | Tables created by migrations
     return
 
 
 
-def get_db():
-    session = SessionLocal()
+async def get_db():
+    
+    session = AsyncSessionLocal()   # just creating an instance | no await
+
 
     try:
         yield session
 
     except Exception as e:
-        session.rollback()
+        await session.rollback()
         raise
 
     finally:
-        session.close()
-
+        await session.close()
 
 
 
 
 # the listener reads the session it was given
+# remains sync !
 @event.listens_for(Session, 'after_begin')
 
 def set_platform_id(
