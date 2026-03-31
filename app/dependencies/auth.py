@@ -7,7 +7,7 @@ import secrets
 import hashlib
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from datetime import datetime, timezone
 
@@ -18,7 +18,7 @@ from fastapi.security import (
 )
 
 
-from app.database.initialize import SessionLocal
+from app.database.initialize import AsyncSessionLocal
 from app.database.models import ApiKey
 
 
@@ -35,12 +35,12 @@ PREFIX = f"{APP_NAME}_"
 
 
 def _hash(raw_key: str):
-    return hashlib.sha256(raw_key.encode('utf-8')).hexdigest()
+    return hashlib.sha256(raw_key.encode('utf-8')).hexdigest()   # cpu bound
 
 
-def _create_api_key(
+async def _create_api_key(
     platform_id: str,
-    session: Session
+    session: AsyncSession
 ):
 
     try:          
@@ -60,7 +60,7 @@ def _create_api_key(
         )
         
         session.add(new_key)
-        session.commit()
+        await session.commit()
 
  
         # return raw key ONCE and do NOT log it | for security
@@ -69,7 +69,7 @@ def _create_api_key(
         }
 
     finally:
-        session.close()
+        await session.close()
 
 
 
@@ -77,11 +77,11 @@ def _create_api_key(
 
 # uses: Bearer <token>
 
-def verify_api_key(
+async def verify_api_key(
     creds: HTTPAuthorizationCredentials = Depends(security)
-):
+):  
 
-    session = SessionLocal()
+    session = AsyncSessionLocal()
 
     try:
         # automatically grabbed from the request's header
@@ -92,19 +92,19 @@ def verify_api_key(
                 status_code = status.HTTP_401_UNAUTHORIZED, 
                 detail = 'Invalid key format'
             )
-    
-    
+
+
         key_hash = _hash(token)
-    
-        result = session.execute(
+
+        result = await session.execute(
             select(ApiKey).where(ApiKey.key_hash == key_hash)
         )
 
 
         # we expect one record coming back
-        result_mapping = result.mappings().one()
+        result_mapping = result.mappings().one_or_none()
 
-        api_key_record: ApiKey = result_mapping['ApiKey']
+        api_key_record: ApiKey = result_mapping['ApiKey'] if result_mapping else None
 
         if not api_key_record:
             raise HTTPException(
@@ -133,7 +133,11 @@ def verify_api_key(
         # return the client ID
         # we have successfully authenticated this user/platform
         return api_key_record.platform_id
-    
+
+
+    except Exception:
+        await session.rollback()
+        raise
 
     finally:
-        session.close()
+        await session.close()
