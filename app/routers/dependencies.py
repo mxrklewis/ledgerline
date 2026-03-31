@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from datetime import datetime, timezone, timedelta
 
-from app.database.session import get_db
+from app.database.session import get_db, get_public_db
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,7 +44,7 @@ class ApiKeyRequest(BaseModel):
 async def request_api_key(
     request: Request,
     payload: ApiKeyRequest,  # users send a JSON Body (not params)
-    session: AsyncSession = Depends(get_db) 
+    session: AsyncSession = Depends(get_public_db) # does not require an api key 
 ):
     """
     Request an API Key

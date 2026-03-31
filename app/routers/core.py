@@ -13,7 +13,7 @@ GET  /accounts/{id}/balance -> cache-aside balance read
 """
 
 from fastapi import APIRouter, HTTPException, Depends, status, Request
-from fastapi.concurrency import run_in_threadpool
+
 from pydantic import BaseModel
 
 from decimal import Decimal
@@ -24,7 +24,7 @@ from typing import Annotated
 from sqlalchemy.exc import IntegrityError
 from psycopg.errors import CheckViolation, UniqueViolation
 
-from app.database.session import get_db
+from app.database.session import get_db, get_public_db
 from app.database.models import (
     Account, 
     Transaction,
@@ -80,7 +80,7 @@ class CreatePlatformRequest(BaseModel):
 async def create_platform(
     request: Request,
     req: CreatePlatformRequest,
-    session: AsyncSession = Depends(get_db)  # does not require an api key
+    session: AsyncSession = Depends(get_public_db)  # does not require an api key
 ):
 
    # check email then insert | DB LEVEL Constraint won't work for our setup

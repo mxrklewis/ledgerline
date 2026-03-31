@@ -4,7 +4,7 @@ Ledgerline: Postgres Connection
 
 import os
 
-from sqlalchemy import create_engine, text, event
+from sqlalchemy import create_engine
 
 from sqlalchemy.ext.asyncio import (
     create_async_engine, 
@@ -41,7 +41,7 @@ AsyncSessionLocal = async_sessionmaker(
 
 
 
-# To be used by Background Workers & Service Roles (Bypasses RLS) | Remains sync
+# To be used by Background Workers & Service Roles (Bypasses RLS)  | Remains sync
 SUPERUSER_DATABASE_URL = os.environ.get(
     'SUPERUSER_DATABASE_URL', 'postgresql+psycopg://ledgerline:ledgerline@postgres:5432/ledgerline'
 )
@@ -67,41 +67,3 @@ Base = declarative_base()
 async def init_db():
     # DO NOT USE Base.metadata.create_all() | Tables created by migrations
     return
-
-
-
-async def get_db():
-    
-    session = AsyncSessionLocal()   # just creating an instance | no await
-
-
-    try:
-        yield session
-
-    except Exception as e:
-        await session.rollback()
-        raise
-
-    finally:
-        await session.close()
-
-
-
-
-# the listener reads the session it was given
-# remains sync !
-@event.listens_for(Session, 'after_begin')
-
-def set_platform_id(
-    session,
-    transaction,
-    conn
-):
-    
-    platform_id = session.info.get('platform_id')
-
-    conn.execute(
-        text("SELECT set_config('app.platform_id', :platform_id, true)"),
-        
-        {'platform_id': str(platform_id) if platform_id else ''}
-    )
