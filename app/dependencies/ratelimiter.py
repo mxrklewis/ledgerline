@@ -6,7 +6,7 @@ from fastapi import Request
 from slowapi import Limiter
 
 from fastapi.security import HTTPAuthorizationCredentials
-from app.dependencies.auth import verify_api_key
+from app.dependencies.auth import verify_api_key, _hash
 
 
 def prepare_header_for_verification(header):
@@ -28,9 +28,13 @@ def get_id(request: Request):
     bearer_header = request.headers.get('Authorization')
 
     creds = prepare_header_for_verification(bearer_header)
-    platform_id = verify_api_key(creds=creds)
 
-    return platform_id
+    # we don't need the actual ID ! Just a unique identifier 
+    # we can therefore skip the DB lookup and just hash the api key (which will act as the unique identifier)
+    # this keeps our function sync
+
+    return _hash(creds.credentials)
+
 
 
 # rate limit on IP
