@@ -9,7 +9,7 @@ across the JSON round-trip [Good Practice]
 import os
 
 import json
-import redis
+import redis.asyncio as redis
 
 from decimal import Decimal
 
@@ -18,7 +18,7 @@ REDIS_URL = os.environ.get('REDIS_URL', 'redis://redis:6379/0')
 CACHE_TTL_SECONDS = 30
 
 
-_client = redis.Redis.from_url(
+_client = redis.from_url(
     REDIS_URL, 
     decode_responses=True, 
     socket_timeout=2
@@ -28,41 +28,50 @@ _client = redis.Redis.from_url(
 
 # now includes platform_id for security and authorization
 
-def _key(platform_id: str, account_id: str) -> str:
+def _key(platform_id: str, account_id: str) -> str:     # remains sync (this is CPU bound)
     return f'account:balance:{platform_id}:{account_id}'
 
 
-def get_balance_cached(platform_id: str, account_id: str, db_fallback_fn):
+async def get_balance_cached(platform_id: str, account_id: str, db_fallback_fn):
     
-    cached = _client.get(_key(platform_id, account_id))
+    cached = await _client.get(_key(platform_id, account_id))   # await cache retrieval
 
     if cached is not None:
         return json.loads(cached)
 
-    value = db_fallback_fn()
 
+    value = await db_fallback_fn()
 
-    if value is not None:
-        _client.set(_key(platform_id, account_id), json.dumps(value, default=str), ex=CACHE_TTL_SECONDS)
+    if value is not None:       # await cache setting
+        _client.set(
+            _key(platform_id, account_id), 
+            json.dumps(value, default=str), 
+            ex=CACHE_TTL_SECONDS
+        )
 
     return value
 
 
 
 
-def set_balance_cache(platform_id: str, account_id: str, balance: Decimal):
-    _client.set(_key(platform_id, account_id), json.dumps({'account_id': account_id, 'balance': str(balance)}), ex=CACHE_TTL_SECONDS)
+async def set_balance_cache(platform_id: str, account_id: str, balance: Decimal):
+    await _client.set(
+        _key(platform_id, account_id), 
+        json.dumps({'account_id': account_id, 'balance': str(balance)}), 
+        ex=CACHE_TTL_SECONDS
+    )
 
 
 
-def invalidate_balance_cache(platform_id: str, account_id: str):
-    _client.delete(_key(platform_id, account_id))
+
+async def invalidate_balance_cache(platform_id: str, account_id: str):
+    await _client.delete(_key(platform_id, account_id))
 
 
 
-def healthcheck() -> bool:
+async def healthcheck() -> bool:
     try:
-        return _client.ping()
+        return await _client.ping()
 
     except redis.RedisError:
         return False

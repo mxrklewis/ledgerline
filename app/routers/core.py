@@ -13,17 +13,18 @@ GET  /accounts/{id}/balance -> cache-aside balance read
 """
 
 from fastapi import APIRouter, HTTPException, Depends, status, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from decimal import Decimal
 from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 
 from sqlalchemy.exc import IntegrityError
 from psycopg.errors import CheckViolation, UniqueViolation
 
-from app.database.initialize import get_db
+from app.database.session import get_db, get_public_db
 from app.database.models import (
     Account, 
     Transaction,
@@ -73,65 +74,69 @@ class CreatePlatformRequest(BaseModel):
 # current rate limits are placeholders (not optimized for proper measured scale)
 
 
-@router.post('/platforms', status_code=201)
+@router.post('/platforms', status_code=status.HTTP_201_CREATED)
 @ip_limiter.limit(TEST_RATE_LIMIT)  # no concept of platform id here   
 
-def create_platform(
+async def create_platform(
     request: Request,
     req: CreatePlatformRequest,
-    session: Session = Depends(get_db)
+    session: AsyncSession = Depends(get_public_db)  # does not require an api key
 ):
 
-    # check email then insert (DB LEVEL Constraint Won't work for our setup)
-    existing = session.execute(
+   # check email then insert | DB LEVEL Constraint won't work for our setup
+    result = await session.execute(
         select(Platform).where(Platform.email == req.email)
-    ).scalar_one_or_none()
+    )
+
+    existing = result.scalar_one_or_none()
 
 
     if existing is not None:
-        # Eventually include some sort of verification to ensure platform actually owns the email
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail='A Platform registered with this email already exists'
-        )   
+        )
 
 
     account = Platform(
         name=req.name,
-        email=req.email 
+        email=req.email
     )
 
     session.add(account)
-    session.commit()
 
-    session.refresh(account)
+    await session.commit()
+    await session.refresh(account)
+
 
     return {
-        'id': account.id, 
+        'id': account.id,
         'name': account.name,
         'email': account.email
-    }    
+    }
 
 
 
 
-@router.post('/transactions', status_code=201)
+@router.post('/transactions', status_code=status.HTTP_201_CREATED)
 @id_limiter.limit(TEST_RATE_LIMIT)
 
-def create_transaction(
+async def create_transaction(
     request: Request,
     req: CreateTransactionRequest,
     platform_id: str = Depends(verify_api_key),
-    session: Session = Depends(get_db)
+    session: AsyncSession = Depends(get_db)
 ):
 
     # add id context to the session to enable RLS to work | exists in all endpoints needing RLS
     session.info['platform_id'] = platform_id
 
     try:
-        existing = session.execute(
+        result = await session.execute(
             select(Transaction).where(Transaction.idempotency_key == req.idempotency_key)
-        ).scalar_one_or_none()
+        )
+
+        existing = result.scalar_one_or_none()
 
 
         if existing is not None:
@@ -139,10 +144,16 @@ def create_transaction(
 
 
         # query both accounts, filtering by the active platform
-        accounts = session.query(Account).filter(
-            Account.id.in_([req.from_account_id, req.to_account_id]),
-            Account.platform_id == platform_id
-        ).all()
+        # note: query() isn't supported in async | converted to select()
+       
+        accounts_result = await session.execute(
+            select(Account).filter(
+                Account.id.in_([req.from_account_id, req.to_account_id]),
+                Account.platform_id == platform_id
+            )
+        )
+
+        accounts = accounts_result.scalars().all()
 
 
         # if both accounts don't belong to this platform, abort immediately
@@ -164,11 +175,13 @@ def create_transaction(
         )
 
         session.add(txn)
-        session.commit()
-        session.refresh(txn)
+        await session.flush()   # soft commit
+        await session.refresh(txn)  
+
+        await session.commit()  
 
      
-        authorize_transaction.delay(txn.id, platform_id)
+        await run_in_threadpool(authorize_transaction.delay, txn.id, platform_id) 
 
         return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
 
@@ -181,6 +194,7 @@ def create_transaction(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail='Missing platform id: Each transaction must come from a verified platform'
             )
+    raise
 
 
 
@@ -188,16 +202,17 @@ def create_transaction(
 @router.get('/transactions/{transaction_id}')
 @id_limiter.limit(TEST_RATE_LIMIT)
 
-def get_transaction(
+async def get_transaction(
     request: Request,
     transaction_id: str,
     platform_id: str = Depends(verify_api_key),
-    session: Session = Depends(get_db)
+    session: AsyncSession = Depends(get_db)
 ):
 
     session.info['platform_id'] = platform_id
 
-    txn = session.get(Transaction, transaction_id)
+
+    txn = await session.get(Transaction, transaction_id)
 
     if txn is None:
         raise HTTPException(
@@ -219,22 +234,26 @@ def get_transaction(
 
 
 
+
 @router.get('/transactions')
 @id_limiter.limit(TEST_RATE_LIMIT)
 
-def list_transactions(
+async def list_transactions(
     request: Request,
     limit: int = 50, 
     offset: int = 0,
     platform_id: str = Depends(verify_api_key),
-    session: Session = Depends(get_db)
+    session: AsyncSession = Depends(get_db)
 ):
     
     session.info['platform_id'] = platform_id
 
-    txns = session.execute(
-        select(Transaction).order_by(Transaction.created_at.desc()).limit(limit).offset(offset)
-    ).scalars().all()
+
+    result = await session.execute(
+            select(Transaction).order_by(Transaction.created_at.desc()).limit(limit).offset(offset)
+        )
+    
+    txns = result.scalars().all()
 
     return [{
             'id': t.id,
@@ -246,25 +265,23 @@ def list_transactions(
         for t in txns]
 
 
-
-
-@router.post('/accounts', status_code=201)
+@router.post('/accounts', status_code=status.HTTP_201_CREATED)
 @id_limiter.limit(TEST_RATE_LIMIT)
 
-def create_account(
+async def create_account(
     request: Request,
     req: CreateAccountRequest,
     platform_id: str = Depends(verify_api_key),
-    session: Session = Depends(get_db)
+    session: AsyncSession = Depends(get_db)
 ):  
 
-    session.info['platform_id'] = platform_id
-
     try:
-         # check email then insert (DB LEVEL Constraint Won't work for our setup)
-        existing = session.execute(
+        # check email then insert (DB LEVEL Constraint Won't work for our setup)
+        result = await session.execute(
             select(Account).where(Account.email == req.email)
-        ).scalar_one_or_none()
+        )
+
+        existing = result.scalar_one_or_none()
 
 
         if existing is not None:
@@ -273,6 +290,7 @@ def create_account(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail='An account registered with this email already exists'
             )   
+
         
         account = Account(
             owner_name=req.owner_name, 
@@ -282,7 +300,7 @@ def create_account(
         )
 
         session.add(account)
-        session.commit()
+        await session.commit()
 
         return {
             'id': account.id, 
@@ -298,6 +316,8 @@ def create_account(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail='Missing platform id: Each account must be tied to a verified platform'
             )
+    raise
+
 
 
 
@@ -305,15 +325,16 @@ def create_account(
 @router.get('/accounts')
 @id_limiter.limit(TEST_RATE_LIMIT)  # must be below @router
 
-def list_accounts(
+async def list_accounts(
     request: Request,
     platform_id: str = Depends(verify_api_key),
-    session: Session = Depends(get_db)
+    session: AsyncSession = Depends(get_db)
 ):   
 
     session.info['platform_id'] = platform_id
 
-    accounts = session.execute(select(Account)).scalars().all()
+    result = await session.execute(select(Account))
+    accounts = result.scalars().all()
 
     return [{
             'id': a.id, 
@@ -326,20 +347,22 @@ def list_accounts(
 
 
 
+
 @router.get('/accounts/{account_id}/balance')
 @id_limiter.limit(TEST_RATE_LIMIT)
 
-def get_balance(
+async def get_balance(
     request: Request,
     account_id: str,
     platform_id: str = Depends(verify_api_key),
-    session: Session = Depends(get_db)
+    session: AsyncSession = Depends(get_db)
 ):
 
-    def db_fallback():
+    # must become async
+    async def db_fallback():
         session.info['platform_id'] = platform_id
         
-        account = session.get(Account, account_id)
+        account = await session.get(Account, account_id)
         
         if account is None:
             return None
@@ -348,7 +371,7 @@ def get_balance(
                 'balance': str(account.balance)}
 
 
-    result = get_balance_cached(platform_id, account_id, db_fallback)
+    result = await get_balance_cached(platform_id, account_id, db_fallback)
 
     if result is None:
         raise HTTPException(status_code=404, detail='account not found')

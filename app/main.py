@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
     """
 
     # no await | functions are sync
-    init_db() 
+    await init_db() 
 
     yield
     
@@ -105,7 +105,7 @@ app.include_router(dependencies.router, tags = ['dependencies'])
 
 @app.get('/health')
 
-def health():
+async def health():
     return {
         'api': 'ok', 
         'redis': redis_healthcheck()
@@ -114,7 +114,7 @@ def health():
 
 @app.get('/')
 
-def root():
+async def root():
     """ Root endpoint. """
     
     return {
