@@ -264,9 +264,6 @@ async def list_transactions(
 
         for t in txns]
 
-        for t in txns]
-
-
 
 @router.post('/accounts', status_code=status.HTTP_201_CREATED)
 @id_limiter.limit(TEST_RATE_LIMIT)
