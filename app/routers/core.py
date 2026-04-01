@@ -13,7 +13,7 @@ GET  /accounts/{id}/balance -> cache-aside balance read
 """
 
 from fastapi import APIRouter, HTTPException, Depends, status, Request
-
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from decimal import Decimal
@@ -181,7 +181,7 @@ async def create_transaction(
         await session.commit()  
 
      
-        authorize_transaction.delay(txn.id, platform_id) 
+        await run_in_threadpool(authorize_transaction.delay, txn.id, platform_id) 
 
         return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
 
