@@ -47,7 +47,7 @@ task_queues = (
         # no explicit routing key | defaults to {'routing_key': queue name}
         
         queue_arguments = {
-            'x-dead-letter-exchange': dlx   # added in all non-dlq queues 
+            'x-dead-letter-exchange': 'dlx'   # added in all non-dlq queues 
         }
     ),
 
@@ -59,7 +59,7 @@ task_queues = (
         durable = True,
         
         queue_arguments = {
-            'x-dead-letter-exchange': dlx 
+            'x-dead-letter-exchange': 'dlx' 
         }
     )
 )

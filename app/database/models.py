@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Column, 
-    String, DateTime, Numeric, ForeignKey, Index, UUID
+    String, DateTime, Numeric, ForeignKey, Index, UUID, text
 )
 
 from sqlalchemy import ForeignKeyConstraint
@@ -59,13 +59,17 @@ class Account(Base):
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
 
-    platform_id = Column(String, ForeignKey("platforms.id"), nullable=True)  # allows for existing data
+    platform_id = Column(String, ForeignKey('platforms.id'), nullable=True)  # allows for existing data
     owner_name = Column(String, nullable=False)
     email = Column(String(255), unique=True, nullable=False) 
-    
-    balance = Column(Numeric(18, 2), nullable=False, default=Decimal('0.00'))
-    created_at = Column(DateTime(timezone=True), default=utcnow)
 
+    # have both python and db defaults
+    settled_balance = Column(Numeric(18, 2), nullable=False, default=Decimal('0.00'), server_default=text('0.00'))
+    pending = Column(Numeric(18, 2), nullable=False, default=Decimal('0.00'), server_default=text('0.00'))
+    available_balance = Column(Numeric(18, 2), nullable=False, default=Decimal('0.00'), server_default=text('0.00'))
+
+
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
     # one account can only belong in one platform
     # no 'cascade delete': deleting an account should not delete a platform
