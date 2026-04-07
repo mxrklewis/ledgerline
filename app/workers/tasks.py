@@ -28,7 +28,7 @@ SETTLEMENT_PROCESSING_SECONDS = float(os.environ.get('SETTLEMENT_PROCESSING_SECO
 
 @celeryApp.task(
     name='app.workers.tasks.authorize_transaction', 
-    acks_late=False
+    acks_late=True
 )
 
 def authorize_transaction(
@@ -45,16 +45,27 @@ def authorize_transaction(
         txn.status = 'authorizing'
         session.commit()
 
-
         payer = session.get(Account, txn.from_account_id)
+        payee = session.get(Account, txn.to_account_id)
 
-        if payer is None or payer.balance < txn.amount:
+        # check available balance
+        if payer is None or payer.available_balance < txn.amount:
             txn.status = 'declined'  # changed from 'failed'
             txn.declined_at = datetime.now(timezone.utc)
             session.commit()
 
             return
 
+        # hold the funds
+        pending_transaction = txn.amount
+        payer.pending_out = pending_transaction
+
+        # update the payee's pending too
+        payee.pending_in = pending_transaction
+
+
+        # available balance
+        # generated automatically in postgres [settled_balance - pending_out]
 
         txn.status = 'authorized'
         txn.authorized_at = datetime.now(timezone.utc)
@@ -84,7 +95,9 @@ def settle_transaction(
         txn.status = 'settling'
         session.commit()
 
+
         time.sleep(SETTLEMENT_PROCESSING_SECONDS)  # simulated multi-step settlement work
+
 
         payer = session.get(Account, txn.from_account_id)
         payee = session.get(Account, txn.to_account_id)
@@ -92,12 +105,20 @@ def settle_transaction(
         session.add(LedgerEntry(transaction_id=txn.id, platform_id=platform_id, account_id=payer.id, entry_type='debit', amount=txn.amount))
         session.add(LedgerEntry(transaction_id=txn.id, platform_id=platform_id, account_id=payee.id, entry_type='credit', amount=txn.amount))
 
-        payer.balance = payer.balance - txn.amount
-        payee.balance = payee.balance + txn.amount
+        # the actual balance (settled_balance) now changes
+        payer.settled_balance = payer.settled_balance - txn.amount
+        payee.settled_balance = payee.settled_balance + txn.amount
+
+        # we then clear the transaction's amount from the pending holds
+        payer.pending_out = payer.pending_out - txn.amount
+        payee.pending_in = payee.pending_in - txn.amount
+
 
         txn.status = 'settled'
         txn.settled_at = datetime.now(timezone.utc)
         session.commit()
 
-        set_balance_cache(platform_id, payer.id, payer.balance)
-        set_balance_cache(platform_id, payee.id, payee.balance)
+
+        # CACHE: update the cached balances (good invalidation)
+        set_balance_cache(platform_id, payer.id, payer.available_balance)
+        set_balance_cache(platform_id, payee.id, payee.available_balance)
