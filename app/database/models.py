@@ -1,7 +1,7 @@
 """
 Ledgerline: Postgres Models 
 
-    accounts        | current balance per account (mutated on settlement)
+    accounts        | current balance [available + settled] per account.
     transactions    | one row per payment request, tracks lifecycle status
     ledger_entries  | APPEND-ONLY double-entry rows (one debit + one credit per
                         settled transaction).

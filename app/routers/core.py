@@ -296,7 +296,7 @@ async def create_account(
             owner_name=req.owner_name, 
             email=req.email,
             platform_id=platform_id,    # basis for RLS
-            balance=req.initial_balance
+            settled_balance=req.initial_balance     # initial balance = actual (settled) balance
         )
 
         session.add(account)
@@ -306,7 +306,7 @@ async def create_account(
             'id': account.id, 
             'owner_name': account.owner_name,
             'email': account.email,
-            'balance': str(account.balance)
+            'balance': str(account.available_balance)
         }
 
 
@@ -339,7 +339,7 @@ async def list_accounts(
     return [{
             'id': a.id, 
             'owner_name': a.owner_name, 
-            'balance': str(a.balance) 
+            'balance': str(a.available_balance) 
         } 
 
         for a in accounts]
@@ -368,7 +368,7 @@ async def get_balance(
             return None
 
         return {'account_id': account.id, 
-                'balance': str(account.balance)}
+                'balance': str(account.available_balance)}
 
 
     result = await get_balance_cached(platform_id, account_id, db_fallback)
