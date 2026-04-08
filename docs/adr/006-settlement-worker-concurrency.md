@@ -1,4 +1,4 @@
-# ADR: Raise Settlement Worker Concurrency from 1 to 4
+# ADR 006: Raise Settlement Worker Concurrency from 1 to 4
 
 ## Status 
 Accepted 
