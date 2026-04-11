@@ -34,8 +34,10 @@ def add_otel_trace(logger, log_method, event_dict):
 
 
 
-# configure structured logging defaults
-structlog.configure(
+
+def structlog_configuration():
+    # configure structured logging defaults 
+    structlog.configure(
 
     processors=[
         structlog.contextvars.merge_contextvars,   # context binding (req id + metadata)
@@ -59,7 +61,3 @@ structlog.configure(
     logger_factory=structlog.WriteLoggerFactory(file=sys.stdout),
     cache_logger_on_first_use=True,
 )
-
-
-
-log = structlog.get_logger()

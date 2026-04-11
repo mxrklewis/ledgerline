@@ -4,6 +4,8 @@ Ledgerline: API Extras
 Holds all endpoints that support the fucntioning of ledgerline
 """
 
+import structlog
+
 from fastapi import APIRouter, HTTPException, Depends, status, Request
 from pydantic import BaseModel
 
@@ -19,6 +21,8 @@ from psycopg.errors import ForeignKeyViolation
 from app.dependencies.auth import _create_api_key, verify_api_key
 from app.dependencies.ratelimiter import id_limiter, ip_limiter
 
+
+log = structlog.get_logger()
 
 router = APIRouter()
 
@@ -77,12 +81,29 @@ async def request_api_key(
             )
 
         else:
-            key = await _create_api_key(
+            result = await _create_api_key(
                 platform_id = payload.platform_id,
                 session = session   # pass the same session
             )
 
-            return key
+            if result is not None:
+                log.info('api_key.created', 
+                        status='success',
+                        api_key_id=result['key'], 
+                        platform_id=payload.platform_id )
+
+                
+                # return raw key only | redact API Key UUID
+                return {
+                    'raw_key': result['key'],
+                }
+
+            else:
+                log.info('api_key.created', 
+                        status='failed',
+                        api_key_id=result['key'], 
+                        platform_id=payload.platform_id )
+                raise
 
 
     except IntegrityError as e:
@@ -126,6 +147,8 @@ async def rotate_api_keys(
                     WHERE platform_id = :platform_id
                     AND revoked_at IS NULL 
                     AND expires_at IS NULL;   -- checks only non rotated keys
+
+                RETURNING id;
         """),
 
         params = {
@@ -136,14 +159,32 @@ async def rotate_api_keys(
 
     await session.commit()   # Update = write operation
 
-    result_mapping = result.mappings().one() if result.returns_rows else None
+    key_id = result.scalar_one_or_none
 
 
     # create new key
-    return await request_api_key(
+    create_key_result = await request_api_key(
         payload = ApiKeyRequest(
             platform_id = platform_id
         ),
         request=request,
         session=session
     )
+
+
+    if create_key_result:
+        create_key_result['rotation_status'] = 'success'
+
+        log.info('api_key.rotate', 
+                rotation_status='success',
+                key_id=key_id, 
+                platform_id=platform_id)
+
+    else:
+        log.error('api_key.rotate', 
+                rotation_status='failed',
+                key_id=key_id, 
+                platform_id=platform_id)
+
+
+    return create_key_result

@@ -63,9 +63,10 @@ async def _create_api_key(
         await session.commit()
 
  
-        # return raw key ONCE and do NOT log it | for security
+        # return raw key ONCE and do NOT log it | for security | redact key_id in endpoint
         return {
-            "raw_key": raw_key,
+            'key_id': new_key.id,
+            'raw_key': raw_key,
         }
 
     finally:

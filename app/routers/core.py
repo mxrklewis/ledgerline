@@ -12,6 +12,8 @@ GET  /accounts              -> list accounts
 GET  /accounts/{id}/balance -> cache-aside balance read
 """
 
+import structlog
+
 from fastapi import APIRouter, HTTPException, Depends, status, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -38,6 +40,8 @@ from app.workers.tasks import authorize_transaction
 from app.dependencies.auth import verify_api_key
 from app.dependencies.ratelimiter import id_limiter, ip_limiter
 
+
+log = structlog.get_logger()
 
 router = APIRouter()
 
@@ -98,21 +102,22 @@ async def create_platform(
         )
 
 
-    account = Platform(
+    platform = Platform(
         name=req.name,
         email=req.email
     )
 
-    session.add(account)
+    session.add(platform)
 
     await session.commit()
-    await session.refresh(account)
+    await session.refresh(platform)
 
+    log.info('platform.created', status='success', platform_id=platform.id)
 
     return {
-        'id': account.id,
-        'name': account.name,
-        'email': account.email
+        'id': platform.id,
+        'name': platform.name,
+        'email': platform.email
     }
 
 
@@ -179,10 +184,19 @@ async def create_transaction(
         await session.refresh(txn)  
 
         await session.commit()  
+        log.info('transaction.created', 
+                status='success', transaction_id=txn.id, platform_id=platform_id)
 
-     
-        await run_in_threadpool(authorize_transaction.delay, txn.id, platform_id) 
+        try:
+            await run_in_threadpool(authorize_transaction.delay, txn.id, platform_id) 
+            log.info('transaction.enqueue.authorization', transaction_id=txn.id, status='success')
+        
+        except Exception as e:
+            # a row is committed but no task will ever process it
+            log.error('transaction.enqueue.authorization', transaction_id=txn.id, status='failed')
+            raise 
 
+        
         return {'id': txn.id, 'status': txn.status, 'idempotency_key': txn.idempotency_key}
 
 
@@ -285,7 +299,7 @@ async def create_account(
 
 
         if existing is not None:
-            # We get this details from platform: it is not our job to ensure account email belongs to the right account
+            # We get these details from the platform | it is not our job to ensure account email belongs to the right account
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail='An account registered with this email already exists'
@@ -301,6 +315,8 @@ async def create_account(
 
         session.add(account)
         await session.commit()
+        
+        log.info('account.created', status='success', account_id=account.id, platform_id=platform_id)
 
         return {
             'id': account.id, 

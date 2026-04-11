@@ -8,6 +8,7 @@ The two consumers.
 
 import os
 import time
+import structlog
 
 from datetime import datetime, timezone
 from app.workers.celeryApp import celeryApp
@@ -21,6 +22,8 @@ from app.database.models import (
 
 from app.cache import set_balance_cache
 
+
+log = structlog.get_logger()
 
 SETTLEMENT_PROCESSING_SECONDS = float(os.environ.get('SETTLEMENT_PROCESSING_SECONDS', 2))
 
@@ -37,9 +40,10 @@ def authorize_transaction(
 ):
 
     with SuperUserSessionLocal() as session: 
-
         txn = session.get(Transaction, transaction_id)
+        
         if txn is None:
+            log.error('authorization.transaction_not_found')
             return
 
         txn.status = 'authorizing'
@@ -50,6 +54,11 @@ def authorize_transaction(
 
         # check available balance
         if payer is None or payer.available_balance < txn.amount:
+            log.info('authorization.status', 
+                    transaction_id=txn.id, 
+                    platform_id=platform_id,
+                    status='declined')
+
             txn.status = 'declined'  # changed from 'failed'
             txn.declined_at = datetime.now(timezone.utc)
             session.commit()
@@ -59,6 +68,10 @@ def authorize_transaction(
         # hold the funds
         pending_transaction = txn.amount
         payer.pending_out = pending_transaction
+        log.info('authorization.status', 
+                transaction_id=txn.id, 
+                platform_id=platform_id,
+                status='authorizing')
 
         # update the payee's pending too
         payee.pending_in = pending_transaction
@@ -71,7 +84,24 @@ def authorize_transaction(
         txn.authorized_at = datetime.now(timezone.utc)
         session.commit()
 
-        settle_transaction.delay(transaction_id, platform_id)
+        log.info('authorization.status', 
+                transaction_id=txn.id, 
+                platform_id=platform_id,
+                status='authorized')
+
+
+        try:
+            settle_transaction.delay(transaction_id, platform_id)
+            log.info('transaction.enqueue.settlement', 
+                     status='success',
+                     transaction_id=txn.id)
+        
+        except Exception as e:
+            # a row is authorized but no settlement task will ever process it
+            log.info('transaction.enqueue.settlement', 
+                    status='failed',
+                    transaction_id=txn.id)
+        
 
 
 
@@ -90,13 +120,18 @@ def settle_transaction(
         
         txn = session.get(Transaction, transaction_id)
         if txn is None:
+            log.error('settlement.transaction_not_found')
             return
 
         txn.status = 'settling'
         session.commit()
 
 
+        log.info('settlement.status', status='settling', transaction_id=txn.id)
+
         time.sleep(SETTLEMENT_PROCESSING_SECONDS)  # simulated multi-step settlement work
+
+        log.info('settlement.status', status='cleared', transaction_id=txn.id)
 
 
         payer = session.get(Account, txn.from_account_id)
@@ -117,6 +152,10 @@ def settle_transaction(
         txn.status = 'settled'
         txn.settled_at = datetime.now(timezone.utc)
         session.commit()
+
+        log.info('settlement.status', 
+                transaction_id=txn.id, 
+                status='settled')
 
 
         # CACHE: update the cached balances (good invalidation)

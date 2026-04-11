@@ -3,6 +3,7 @@ Ledgerline: API Entrypoint
 """
 
 import os
+import structlog
 
 from contextlib import asynccontextmanager
 
@@ -17,6 +18,7 @@ from app.cache import healthcheck as redis_healthcheck
 
 from opentelemetry import trace
 from opentelemetry.trace import format_trace_id
+from app.telemetry.setup import structlog_configuration
 
 from app.dependencies.auth import verify_api_key
 from app.dependencies.ratelimiter import (
@@ -37,11 +39,14 @@ async def lifespan(app: FastAPI):
     """
     Application lifespan: startup and shutdown events.
     """
-
-    # no await | functions are sync
-    await init_db() 
+    structlog_configuration()   # fast enough to not block ! 
+    
+    log = structlog.get_logger()
+    log.info('API starting up')
 
     yield
+
+    log.info('API shutting down')
     
 
 
