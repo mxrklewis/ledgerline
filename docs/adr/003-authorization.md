@@ -1,4 +1,4 @@
-# ADR-003: Authorization (Introduces 'Platforms')
+# ADR-003: Authorization (introduces Platforms)
 
 ## Status
 Accepted

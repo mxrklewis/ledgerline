@@ -160,7 +160,7 @@ async def create_transaction(
         if len(accounts) != 2:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail='Sender and Receiver must belong to this platform !'
+                detail='Sender and Receiver must belong to the same platform'
             )
 
 
