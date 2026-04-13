@@ -7,7 +7,7 @@ import uuid
 import requests
 
 from decimal import Decimal
-from locust import HttpUser, task, between, events
+from locust import FastHttpUser, task, between, events
 
 from datetime import datetime
 
@@ -104,7 +104,7 @@ def on_test_start(environment, **kwargs):
 
 
 
-class LedgerlineUser(HttpUser):
+class LedgerlineUser(FastHttpUser):
     """
     One simulated caller = one platform's traffic. 
     Each simulated user is pinned to a single platform for its lifetime:

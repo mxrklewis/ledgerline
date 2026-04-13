@@ -13,7 +13,8 @@ services:
     volumes:
       - ./tests/locust-tests:/mnt/locust
     
-    command: -f /mnt/locust/locustfile.py   # uses the mount instead
+    # uses the mount in docker | uses 2 processes = 2 CPU Cores  
+    command: -f /mnt/locust/locustfile.py  --processes 2 
 
     networks:
       - public-network
