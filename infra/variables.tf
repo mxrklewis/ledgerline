@@ -1,0 +1,1 @@
+variable "infra_account_region" {}
