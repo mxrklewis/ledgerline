@@ -7,6 +7,65 @@ resource "aws_ecs_cluster" "main" {
 
 locals {
   microservices = {
+    # app
+    ledgerline-api = {
+      image = var.ledgerline_api_image
+      cpu = 256
+      ram = 512
+      ports = 8000
+    }
+
+    ledgerline-authorization = {
+      image = var.ledgerline_authorization_image
+      cpu = 256
+      ram = 512
+    }
+
+    ledgerline-settelement = {
+      image = var.ledgerline_settlement_image
+      cpu = 256
+      ram = 512
+    }
+
+
+    # dependencies
+    redis = {
+      image = ""
+      cpu = 256
+      ram = 512
+      ports = 6379
+    }
+
+    rabbit-mq = {
+      image = ""
+      cpu = 256
+      ram = 512
+      ports = 5672
+    }
+
+    # uis
+    locust = {
+      image = ""
+      cpu = 256
+      ram = 512
+      ports = 8089
+    }
+
+    flower = {
+      image = ""
+      cpu = 256
+      ram = 512
+      ports = 5555
+    }
+
+
+    # observability
+    observability = {
+      image = ""
+      cpu = 256
+      ram = 512
+      ports = 3000
+    }
   }
 }
 
