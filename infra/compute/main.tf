@@ -23,6 +23,9 @@ resource "aws_ecs_task_definition" "public_tasks" {
   memory = each.value.memory
 
 
+  # fargate needs an IAM role to talk to ECR securely
+  execution_role_arn = aws_iam_role.ecs_execution_role.arn
+
   container_definitions = jsonencode({
     name      = each.key
     image     = each.value.image
@@ -49,6 +52,9 @@ resource "aws_ecs_task_definition" "private_tasks" {
   memory = each.value.memory
 
 
+  # fargate needs an IAM role to talk to ECR securely
+  execution_role_arn = aws_iam_role.ecs_execution_role.arn
+
   container_definitions = jsonencode({
     name      = each.key
     image     = each.value.image
@@ -60,6 +66,7 @@ resource "aws_ecs_task_definition" "private_tasks" {
     }]
   })
 }
+
 
 
 
