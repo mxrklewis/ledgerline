@@ -74,7 +74,7 @@ resource "aws_ecs_task_definition" "private_tasks" {
 
 resource "aws_ecs_service" "public_services" {
   
-  for_each = local.microservices
+  for_each = local.microservices.public
 
   name = "${each.key}-service"
 
@@ -85,10 +85,17 @@ resource "aws_ecs_service" "public_services" {
   desired_count = 2 
   launch_type = "FARGATE"
 
+
+  # connects these services to the internet 
+  load_balancer {
+    target_group_arn = module.alb.target_groups["ecs_fargate_tg"].arn
+    container_name   = "ledgerline-api"
+    container_port   = 8000
+  }
+
   network_configuration {
     subnets          = [aws_subnet.public_subnet.id]
     assign_public_ip = false 
-
     # security groups ?
   }
 }
@@ -96,7 +103,7 @@ resource "aws_ecs_service" "public_services" {
 
 resource "aws_ecs_service" "private_services" {
   
-  for_each = local.microservices
+  for_each = local.microservices.private
 
   name = "${each.key}-service"
 

@@ -3,14 +3,19 @@ locals {
     
     # public servers
     public = {
-      # app
+      # api
       ledgerline-api = {
         image = var.api_image
         cpu = 256
         ram = 512
         ports = 8000
       }
+    }
 
+
+    # private servers
+    private = {
+      # workers
       ledgerline-authorization = {
         image = var.authorization_image
         cpu = 256
@@ -32,6 +37,13 @@ locals {
         ports = 5672
       }
 
+      redis = {
+        image = var.redis_image
+        cpu = 256
+        ram = 512
+        ports = 6379
+      }
+
 
       # observability
       observability = {
@@ -39,17 +51,6 @@ locals {
         cpu = 256
         ram = 512
         ports = 3000
-      }
-    }
-
-
-    # private servers
-    private = {
-      redis = {
-        image = var.redis_image
-        cpu = 256
-        ram = 512
-        ports = 6379
       }
     }
   }
