@@ -3,18 +3,18 @@ module "alb" {
   source  = "terraform-aws-modules/alb/aws"
   version = "~> 10.5"
 
-  name               = "my-secure-app-alb"
+  name               = "ledgerline-alb"
   load_balancer_type = "application"
-  
-  vpc_id             = var.vpc_id   # extract these from data blocks
-  subnets            = var.private_subnet_id
 
-  drop_invalid_header_fields = true 
+  vpc_id  = var.vpc_id # extract these from data blocks
+  subnets = var.private_subnet_ids
+
+  drop_invalid_header_fields = true
 
 
   # auto creates a security group | opens 80/443 to the internet
   create_security_group = true
-  
+
   security_group_ingress_rules = {
     all_http = {
       from_port   = 80
@@ -39,7 +39,7 @@ module "alb" {
     }
   }
 
- 
+
   # listeners
   listeners = {
 
@@ -60,13 +60,13 @@ module "alb" {
       protocol        = "HTTPS"
       certificate_arn = var.certificate_arn # use actual ACM Cert ARN
       ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-      
+
       forward = {
         target_group_key = "ecs_fargate_tg"
       }
     }
   }
-  
+
 
 
   # target groups
@@ -79,6 +79,7 @@ module "alb" {
       deregistration_delay              = 30
       load_balancing_cross_zone_enabled = true
 
+      create_attachment = false # for ecs (attachments bind to a real EC2 server not containers)
 
       health_check = {
         enabled             = true

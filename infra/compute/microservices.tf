@@ -1,14 +1,16 @@
 locals {
-  microservices = {  
-    
+  microservices = {
+
     # public servers
     public = {
       # api
       ledgerline-api = {
-        image = var.api_image
-        cpu = 256
-        ram = 512
-        ports = 8000
+        image = var.ledgerline_image
+        cpu   = "256"
+        ram   = "512"
+
+        port           = 8000 # http
+        security_group = aws_security_group.frontend.id
       }
     }
 
@@ -17,40 +19,52 @@ locals {
     private = {
       # workers
       ledgerline-authorization = {
-        image = var.authorization_image
-        cpu = 256
-        ram = 512
+        image = var.ledgerline_image
+        cpu   = "256"
+        ram   = "512"
+
+        port           = null # explicitly declared (the dict must uniform for all)
+        security_group = aws_security_group.backend.id
       }
 
       ledgerline-settelement = {
-        image = var.settlement_image
-        cpu = 256
-        ram = 512
+        image = var.ledgerline_image
+        cpu   = "256"
+        ram   = "512"
+
+        port           = null
+        security_group = aws_security_group.backend.id
       }
 
 
       # dependencies
-      rabbit-mq = {
-        image = var.rabbit_mq_image
-        cpu = 256
-        ram = 512
-        ports = 5672
-      }
-
       redis = {
         image = var.redis_image
-        cpu = 256
-        ram = 512
-        ports = 6379
+        cpu   = "256"
+        ram   = "512"
+
+        port           = 6379 # rediss/ redis
+        security_group = aws_security_group.backend.id
+      }
+
+      rabbit-mq = {
+        image = var.rabbit_mq_image
+        cpu   = "256"
+        ram   = "512"
+
+        port           = 5672 # amqp
+        security_group = aws_security_group.backend.id
       }
 
 
       # observability
       observability = {
         image = var.observability_image
-        cpu = 256
-        ram = 512
-        ports = 3000
+        cpu   = 256
+        ram   = 512
+
+        port           = 4317 # http
+        security_group = aws_security_group.backend.id
       }
     }
   }
