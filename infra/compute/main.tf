@@ -2,6 +2,12 @@
 
 resource "aws_ecs_cluster" "main" {
   name = var.cluster_name
+
+  # send container metrics to cloudwatch (logs use a log-group)
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
 }
 
 # local.microservices in microservices.tf
@@ -28,7 +34,7 @@ resource "aws_ecs_task_definition" "public_tasks" {
 
   container_definitions = jsonencode([{
     name  = each.key
-    image = each.value.image
+    image = module.ecr_repos[each.key].repository_url
 
     essential = true # a crash in the pod terminates all containers in it ! 
     portMappings = [{
@@ -50,7 +56,6 @@ resource "aws_ecs_task_definition" "private_tasks" {
   requires_compatibilities = ["FARGATE"]
   cpu                      = each.value.cpu
   memory                   = each.value.ram
-
 
   # fargate needs an IAM role to talk to ECR securely
   execution_role_arn = aws_iam_role.ecs_execution_role.arn
