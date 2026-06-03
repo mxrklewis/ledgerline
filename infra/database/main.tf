@@ -20,7 +20,7 @@ module "rds" {
     
     
   # server
-  instance_class       = "db.t4g.large"
+  instance_class       = "db.t4g.medium"   # 2 vCPU, 4GB RAM
 
   # storage
   allocated_storage     = 50
