@@ -2,6 +2,7 @@ import sys
 import os
 
 import structlog
+import logging
 from opentelemetry import trace
 
 
@@ -55,7 +56,7 @@ def structlog_configuration():
         else structlog.dev.ConsoleRenderer(sort_keys=False),
     ],
 
-    wrapper_class=structlog.stdlib.BoundLogger,
+    wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
     context_class=dict,
 
     logger_factory=structlog.WriteLoggerFactory(file=sys.stdout),
