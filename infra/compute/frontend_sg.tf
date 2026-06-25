@@ -1,6 +1,6 @@
 
 resource "aws_security_group" "frontend" {
-  name        = "frontend-sg"
+  name        = "ledgerline-frontend-sg"
   description = "SG for servers having their data routed via the ALB"
   vpc_id      = var.vpc_id
 }

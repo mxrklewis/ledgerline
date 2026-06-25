@@ -2,14 +2,14 @@
 module "ecr_repos" {
   for_each = merge(local.microservices.private, local.microservices.public) # all microservices
 
-  source = "terraform-aws-modules/ecr/aws"
-  version = "~> 3.2"    # from registry
+  source  = "terraform-aws-modules/ecr/aws"
+  version = "~> 3.2" # from registry
 
   repository_name = each.key
 
   # on docker push
   repository_image_tag_mutability = "IMMUTABLE"
-  repository_image_scan_on_push = true 
+  repository_image_scan_on_push   = true
 
 
   # security
@@ -23,9 +23,9 @@ module "ecr_repos" {
         rulePriority = 1,
         description  = "Keep only the 30 most recent tagged images"
         selection = {
-          tagStatus     = "any"
-          countType     = "imageCountMoreThan"
-          countNumber   = 30
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = 30
         }
         action = {
           type = "expire"

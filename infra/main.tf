@@ -34,8 +34,23 @@ module "ledgerline_compute" {
 
   public_subnet_ids  = var.public_subnet_ids
   private_subnet_ids = var.private_subnet_ids
-  route_table_ids = var.route_table_ids
+  route_table_ids    = var.route_table_ids
 
 
   certificate_arn = var.certificate_arn
+}
+
+
+
+module "ledgerline-db" {
+  source = "./database"
+
+  db_name  = var.db_name
+  username = var.username
+
+  # to be replaced with data blocks later
+  vpc_id             = var.vpc_id
+  private_subnet_ids = var.private_subnet_ids
+
+  backend_sg = module.ledgerline_compute.backend_sg
 }

@@ -1,5 +1,4 @@
-variable "vpc_id" {}
+variable "backend_sg" { type = string }
 
-variable "private_subnet_id" { type = string }
-
-variable "frontend_sg" { type = string }
+variable "db_name" {}
+variable "username" {}
