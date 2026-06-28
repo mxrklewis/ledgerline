@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 
 from sqlalchemy.exc import IntegrityError
-from psycopg.errors import CheckViolation, UniqueViolation
+from psycopg.errors import CheckViolation
 
 from app.database.session import get_db, get_public_db
 from app.database.models import (
@@ -37,6 +37,7 @@ from app.cache import get_balance_cached
 from app.workers.tasks import authorize_transaction
 
 
+from app.config import settings
 from app.dependencies.auth import verify_api_key
 from app.dependencies.ratelimiter import id_limiter, ip_limiter
 
@@ -47,7 +48,7 @@ router = APIRouter()
 
 
 
-TEST_RATE_LIMIT = '500/minute'  # allows us to load test efficiently
+GLOBAL_RATE_LIMIT = settings.GLOBAL_RATE_LIMIT  # allows us to test efficiently
 
 
 
@@ -79,7 +80,7 @@ class CreatePlatformRequest(BaseModel):
 
 
 @router.post('/platforms', status_code=status.HTTP_201_CREATED)
-@ip_limiter.limit(TEST_RATE_LIMIT)  # no concept of platform id here   
+@ip_limiter.limit(GLOBAL_RATE_LIMIT)  # no concept of platform id here   
 
 async def create_platform(
     request: Request,
@@ -124,7 +125,7 @@ async def create_platform(
 
 
 @router.post('/transactions', status_code=status.HTTP_201_CREATED)
-@id_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(GLOBAL_RATE_LIMIT)
 
 async def create_transaction(
     request: Request,
@@ -214,7 +215,7 @@ async def create_transaction(
 
 
 @router.get('/transactions/{transaction_id}')
-@id_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(GLOBAL_RATE_LIMIT)
 
 async def get_transaction(
     request: Request,
@@ -250,7 +251,7 @@ async def get_transaction(
 
 
 @router.get('/transactions')
-@id_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(GLOBAL_RATE_LIMIT)
 
 async def list_transactions(
     request: Request,
@@ -280,7 +281,7 @@ async def list_transactions(
 
 
 @router.post('/accounts', status_code=status.HTTP_201_CREATED)
-@id_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(GLOBAL_RATE_LIMIT)
 
 async def create_account(
     request: Request,
@@ -339,7 +340,7 @@ async def create_account(
 
 
 @router.get('/accounts')
-@id_limiter.limit(TEST_RATE_LIMIT)  # must be below @router
+@id_limiter.limit(GLOBAL_RATE_LIMIT)  # must be below @router
 
 async def list_accounts(
     request: Request,
@@ -365,7 +366,7 @@ async def list_accounts(
 
 
 @router.get('/accounts/{account_id}/balance')
-@id_limiter.limit(TEST_RATE_LIMIT)
+@id_limiter.limit(GLOBAL_RATE_LIMIT)
 
 async def get_balance(
     request: Request,

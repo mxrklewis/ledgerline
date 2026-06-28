@@ -6,20 +6,15 @@ across the JSON round-trip [Good Practice]
 
 """
 
-import os
-
 import json
 import redis.asyncio as redis
 
 from decimal import Decimal
-
-
-REDIS_URL = os.environ.get('REDIS_URL', 'redis://redis:6379/0')
-CACHE_TTL_SECONDS = 30
+from app.config import settings
 
 
 _client = redis.from_url(
-    REDIS_URL, 
+    settings.REDIS_URL, 
     decode_responses=True, 
     socket_timeout=2
 )
@@ -46,7 +41,7 @@ async def get_balance_cached(platform_id: str, account_id: str, db_fallback_fn):
         _client.set(
             _key(platform_id, account_id), 
             json.dumps(value, default=str), 
-            ex=CACHE_TTL_SECONDS
+            ex=settings.CACHE_TTL_SECONDS
         )
 
     return value
@@ -58,7 +53,7 @@ async def set_balance_cache(platform_id: str, account_id: str, balance: Decimal)
     await _client.set(
         _key(platform_id, account_id), 
         json.dumps({'account_id': account_id, 'balance': str(balance)}), 
-        ex=CACHE_TTL_SECONDS
+        ex=settings.CACHE_TTL_SECONDS
     )
 
 

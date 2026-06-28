@@ -12,7 +12,7 @@ This project's original implementation was a structure which worked for a basic 
 - A single file mixed database connection/session setup with SQL Alchemy model definitions.
 
 
-#### <u> Current Constrains </u>
+#### <u> Current Constraints </u>
 This collapsed structure made it harder to: 
 - Locate specific endpoints or models without reading one large file top to bottom.
 - Modify one service (e.g. the database) without touching unrelated compose config.

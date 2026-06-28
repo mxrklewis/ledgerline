@@ -7,7 +7,7 @@ Accepted
 ## Context
 Authentication has been solid for a while. It is clear who is making a request. What wasn't answered was, "what that request is allowed to touch". 
 
-Current Constrains
+Current Constraints
 - Some endpoints do a manual ownership check in the function
 
 - A couple of endpoints operated on the assumption that "authenticated" and "trusted" are the same thing. They are not (which is what this feature tries to fix)

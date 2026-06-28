@@ -1,12 +1,11 @@
 import sys
-import os
 
 import structlog
 import logging
+
+
 from opentelemetry import trace
-
-
-LOG_FORMAT = os.environ.get('LOG_FORMAT', 'json')
+from app.config import settings
 
 
 
@@ -30,9 +29,7 @@ def add_otel_trace(logger, log_method, event_dict):
         event_dict['trace_id'] = format(context.trace_id)
         event_dict['span_id'] = format(context.span_id)
         
-        return event_dict
-
-
+    return event_dict
 
 
 
@@ -52,7 +49,7 @@ def structlog_configuration():
         structlog.processors.format_exc_info,   # for tracebacks
 
         # rendering comes last (dont sort dict keys: maintain original order)
-        structlog.processors.JSONRenderer(sort_keys=False) if LOG_FORMAT == 'json' 
+        structlog.processors.JSONRenderer(sort_keys=False) if settings.LOG_FORMAT == 'json' 
         else structlog.dev.ConsoleRenderer(sort_keys=False),
     ],
 

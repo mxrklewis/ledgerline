@@ -13,6 +13,7 @@ import structlog
 from datetime import datetime, timezone
 from app.workers.celeryApp import celeryApp
 
+from app.config import settings
 from app.database.initialize import SuperUserSessionLocal
 from app.database.models import (
     Transaction, 
@@ -25,7 +26,6 @@ from app.cache import set_balance_cache
 
 log = structlog.get_logger()
 
-SETTLEMENT_PROCESSING_SECONDS = float(os.environ.get('SETTLEMENT_PROCESSING_SECONDS', 2))
 
 
 
@@ -129,7 +129,7 @@ def settle_transaction(
 
         log.info('settlement.status', status='settling', transaction_id=txn.id)
 
-        time.sleep(SETTLEMENT_PROCESSING_SECONDS)  # simulated multi-step settlement work
+        time.sleep(settings.SETTLEMENT_PROCESSING_SECONDS)  # simulated multi-step settlement work
 
         log.info('settlement.status', status='cleared', transaction_id=txn.id)
 

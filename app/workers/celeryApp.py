@@ -9,14 +9,13 @@ Two queues:
                      Posts ledger entries and mutates balances.                
 """
 
-
-import os
-
 from celery import Celery
 
+from app.config import settings
 
-BROKER_URL = os.environ.get('RABBITMQ_URL', 'amqp://ledgerline:ledgerline@rabbitmq:5672/ledgerline')
-RESULT_BACKEND = os.environ.get('REDIS_URL', 'redis://redis:6379/1')
+
+BROKER_URL = settings.RABBITMQ_URL
+RESULT_BACKEND = settings.REDIS_URL
 
 
 

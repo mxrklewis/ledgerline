@@ -19,8 +19,6 @@ from sqlalchemy import (
     String, DateTime, Numeric, ForeignKey, Index, UUID, text, Computed
 )
 
-from sqlalchemy import ForeignKeyConstraint
-
 from sqlalchemy.orm import relationship
 from app.database.initialize import Base
 

@@ -17,7 +17,7 @@ from fastapi.security import (
     HTTPAuthorizationCredentials
 )
 
-
+from app.config import settings
 from app.database.initialize import AsyncSessionLocal
 from app.database.models import ApiKey
 
@@ -28,8 +28,7 @@ from app.database.models import ApiKey
 security = HTTPBearer()
 
 
-APP_NAME = os.getenv('APP_NAME', 'ledgerline')
-PREFIX = f"{APP_NAME}_"
+PREFIX = f"{settings.APP_NAME}_"
 
 
 

@@ -2,7 +2,6 @@
 Ledgerline: API Entrypoint
 """
 
-import os
 import structlog
 
 from contextlib import asynccontextmanager
@@ -11,6 +10,7 @@ from fastapi import FastAPI, Request
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from app.config import settings
 from app.database.initialize import init_db
 
 from app.routers import core, dependencies
@@ -20,16 +20,11 @@ from opentelemetry import trace
 from opentelemetry.trace import format_trace_id
 from app.telemetry.setup import structlog_configuration
 
-from app.dependencies.auth import verify_api_key
 from app.dependencies.ratelimiter import (
     id_limiter, 
-    ip_limiter, 
     get_id
 )
 
-
-APP_NAME = os.environ.get('APP_NAME', 'My Api')
-VERSION = os.environ.get('VERSION', '1.0.0')
 
 
 
@@ -51,9 +46,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title=APP_NAME,
+    title=settings.APP_NAME,
     description='',
-    version=VERSION,
+    version=settings.VERSION,
     lifespan=lifespan,
     docs_url='/docs',
     redoc_url='/redoc'
@@ -117,14 +112,15 @@ async def health():
     }
 
 
+
 @app.get('/')
 
 async def root():
     """ Root endpoint. """
     
     return {
-        'name': APP_NAME,
-        'version': VERSION,
+        'name': settings.APP_NAME,
+        'version': settings.VERSION,
         'docs': '/docs',
         'health': '/health'
     }

@@ -11,87 +11,66 @@ Ledgerline plays the role of payment infrastructure: other businesses would call
 
 The full reasoning, known gaps, and design decisions are in [Ledgerline: The Architecture](docs/ARCHITECTURE.md).
 
+**Stack:** Python 3.12 · FastAPI · SQLAlchemy 2 · PostgreSQL 16 · Redis 7 · RabbitMQ 3.13 · Celery 5.4 · Docker Compose
 
 
-## Quickstart
+
+## Getting started
+
+### Prerequisites
+
+- Docker with Compose v2 (`docker compose version`)
+- `make`
+- `curl`
+
+### To launch it
+
+```bash
+make initialize
+```
+
+Builds the images, starts the API, both workers, PostgreSQL, Redis and RabbitMQ, and waits until the API answers. When it prints `Ready.`, the system is up.
+
+| URL | What |
+|---|---|
+| http://localhost:8000/docs | Interactive API docs |
+| http://localhost:15672 | RabbitMQ management UI (`ledgerline` / `ledgerline`) |
+
+Run `make docs` to open the API docs in your browser.
+
+
+### See it work
 
 ![demo](docs/demo.gif)
 
-Start the stack:
+
+### Stop, or start over
 
 ```bash
-docker compose up --build
+make down      # stop, keep the data
+make fresh     # delete the database and start clean
 ```
 
 
-### 1. Create an platform
+## Commands
 
-```bash
-ORG_ID=$(curl -s -X POST localhost:8000/platforms \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Acme Bank"}' | jq -r .id)
-```
+Run `make` with no arguments to print this list. `make start`, `make demo` and `make down` cover most days.
 
-
-### 2. Create an API key
-Every other endpoint authenticates with this key.
-
-> ⚠️ **The key is shown only once.** It cannot be retrieved again, so store it somewhere safe (a password manager or secrets manager, never in git). If you lose it, rotate it (get a new one) and update your clients.
-
-```bash
-API_KEY=$(curl -s -X POST localhost:8000/platforms/$ORG_ID/keys | jq -r .key)
-```
-
-The key is now in your shell variable, and all later requests send it as a
-bearer token: `Authorization: Bearer $API_KEY`.
-
-
-### 3. Create two accounts
-
-Accounts are created with an initial balance.
-
-```bash
-curl -s -X POST localhost:8000/accounts \
-  -H "Authorization: Bearer $API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"id":"acct_alice","initial_balance":"10000.00"}'
-
-curl -s -X POST localhost:8000/accounts \
-  -H "Authorization: Bearer $API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"id":"acct_bob","initial_balance":"10000.00"}'
-```
-
-### 4. Move money
-
-```bash
-# move 50.00 from alice to bob
-curl -s -X POST localhost:8000/transactions \
-  -H "Authorization: Bearer $API_KEY" \
-  -H 'Content-Type: application/json' \
-  -H 'X-Request-ID: demo-1' \
-  -d '{"idempotency_key":"demo-1","from_account_id":"acct_alice","to_account_id":"acct_bob","amount":"50.00", "currency":"USD"}'
-```
-
-
-### 5. Watch it settle
-
-Settlement takes ~30 s by default.
-
-```bash
-curl -s localhost:8000/transactions \
-  -H "Authorization: Bearer $API_KEY"                  # status: "settled"
-
-curl -s localhost:8000/accounts/acct_alice/balance \
-  -H "Authorization: Bearer $API_KEY"                  # 9950.00
-```
-
-
-### Try breaking it (based on issues encountered along the way)
-
-- **Idempotency:** re-send step 4 with the same `idempotency_key`. You get the original response back, with no double charge.
-- **Auth:** call any endpoint with no key, or a bad one, and you get `401`.
-- **Tenant isolation:** create a second org and key, then use that key against these accounts. It can't see or touch them.
+| Command | What it does |
+|---|---|
+| `make initialize` | Build, start everything, and wait until it is ready |
+| `make fresh` | Delete the database and start clean |
+| `make docs` | Open the API docs in your browser |
+| `make start` | Start everything in the background |
+| `make stop` | Stop everything, keep the data |
+| `make ps` | Show what is running |
+| `make reset` | Stop everything and DELETE the database |
+| `make logs` | Follow the logs (make logs service=api for one service) |
+| `make env` | Create `.env` from `.env.example` if it is missing |
+| `make psql` | Open a Postgres prompt |
+| `make redis-cli` | Open a Redis prompt |
+| `make install` | Install Python dependencies into your active environment |
+| `make load` | Run the Locust load test (needs locust and locustfile.py) |
 
 
 
@@ -111,6 +90,7 @@ curl -s localhost:8000/accounts/acct_alice/balance \
 
 
 Every response carries an `X-Trace-ID` header (A trace already contains req id + platform id context). This links the initial request and its entire journey, to the response.
+
 
 
 ## Configuration
@@ -153,6 +133,3 @@ root               - main.py (calls the compute and db modules)
 
 NOTE: infra/networking workloads are handled in a different cloud repo ! This enables us to integrate our workload into an existing cloud setup (just like in production). For more details on the configuration, docs and security hardening of Ledgerline's cloud, check out [The Cloud Repo]()
 ```
-
-## Status and limitations
-Version 0.1. Settlement's "work" is currently a timed sleep, not a call to a bank.

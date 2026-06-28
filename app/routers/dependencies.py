@@ -18,8 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from psycopg.errors import ForeignKeyViolation
 
+from app.config import settings
 from app.dependencies.auth import _create_api_key, verify_api_key
-from app.dependencies.ratelimiter import id_limiter, ip_limiter
+from app.dependencies.ratelimiter import ip_limiter
+
+
+
+GLOBAL_RATE_LIMIT = settings.GLOBAL_RATE_LIMIT
 
 
 log = structlog.get_logger()
@@ -28,22 +33,17 @@ router = APIRouter()
 
 
 
-MAX_KEY_LIMIT = 1
-GRACE_PERIOD = 24   # in hours
-TEST_RATE_LIMIT = '500/minute'  # allows us to load test efficiently
-
-
 class ApiKeyRequest(BaseModel):
     platform_id: str
 
-
     
 
+
 @router.post(
-    '/api-key',
+    '/api-keys',
     status_code = status.HTTP_201_CREATED
 )
-@ip_limiter.limit(TEST_RATE_LIMIT)
+@ip_limiter.limit(GLOBAL_RATE_LIMIT)
 
 async def request_api_key(
     request: Request,
@@ -74,7 +74,7 @@ async def request_api_key(
         active_keys = row['count']
 
  
-        if active_keys >= MAX_KEY_LIMIT:
+        if active_keys >= settings.MAX_KEYS_PER_TENANT:
             raise HTTPException(
                 status_code = status.HTTP_409_CONFLICT,
                 detail = f'An API Key is already registered to this ID. Rotate your existing key for a new one'
@@ -89,19 +89,23 @@ async def request_api_key(
             if result is not None:
                 log.info('api_key.created', 
                         status='success',
-                        api_key_id=result['key'], 
+                        api_key_id=result['key_id'], 
                         platform_id=payload.platform_id )
 
                 
                 # return raw key only | redact API Key UUID
                 return {
-                    'raw_key': result['key'],
+                    'key': result['raw_key'],
+                    'details': {
+                        'message': 'API Key created successfully',
+                        'warning': 'Please store this key securely as it will not be retrievable again.'
+                    }
                 }
 
             else:
                 log.info('api_key.created', 
                         status='failed',
-                        api_key_id=result['key'], 
+                        api_key_id=result['key_id'], 
                         platform_id=payload.platform_id )
                 raise
 
@@ -120,10 +124,10 @@ async def request_api_key(
 
 
 @router.post(
-    '/api-key/rotate',
+    '/api-keys/rotate',
     status_code = status.HTTP_201_CREATED,
 )
-@ip_limiter.limit(TEST_RATE_LIMIT)
+@ip_limiter.limit(GLOBAL_RATE_LIMIT)
 
 async def rotate_api_keys(
     request: Request,
@@ -137,7 +141,7 @@ async def rotate_api_keys(
     # softly revoke | schedule an expiry of the existing key(s)
     # existing keys are valid for some time before they become unusable
 
-    scheduled_expiry = datetime.now(timezone.utc) + timedelta(hours=GRACE_PERIOD)
+    scheduled_expiry = datetime.now(timezone.utc) + timedelta(hours=settings.GRACE_PERIOD)
 
     # await db query execution
     result = await session.execute(

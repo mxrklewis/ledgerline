@@ -78,7 +78,7 @@ def on_test_start(environment, **kwargs):
         api_key_resp.raise_for_status()
         api_key_data = api_key_resp.json()
 
-        api_key = api_key_data['raw_key'] 
+        api_key = api_key_data['key'] 
 
 
         account_ids = []
