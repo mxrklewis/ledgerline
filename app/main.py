@@ -103,6 +103,24 @@ app.include_router(dependencies.router, tags = ['dependencies'])
 
 
 
+
+@app.get('/')
+
+def root():
+    """
+    API root endpoint with service information.
+    """
+    return {
+        'service': f'{settings.APP_NAME} API',
+        'version': settings.VERSION,
+        'status': 'operational',
+        'start-here': '/docs',
+        'health': '/health',
+        'readiness-check': '/ready'
+    }
+
+
+
 @app.get('/health')
 
 async def health():
