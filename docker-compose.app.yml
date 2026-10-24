@@ -7,34 +7,29 @@ services:
       context: .
       dockerfile: Dockerfile
     
-    image: ledgerline:latest  # name of image after baking
+
+    image: ledgerline:latest 
 
     container_name: ledgerline-api
 
     env_file:
       - .env
 
-    # For Otel 
+
+    # for otel 
     environment:
       - OTEL_SERVICE_NAME=API
 
     ports:
       - '${API_PORT:-8000}:8000'
 
-    # must mirror our structure exactly ! 
-    # bind mounts have back propagation: 
-    # - creating a file in container also creates it in our local machine
-    volumes:
-      - ./app:/code/app    # /code is working dir
-      - ./tests:/code/tests
-      - ./alembic:/code/alembic   
-
     networks:
       - public-network
       - private-network
 
+
     # add Otel instrumentation for observability
-    command: opentelemetry-instrument uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: opentelemetry-instrument uvicorn app.main:app --host 0.0.0.0 --port 8000
     
     depends_on:
       postgres: { condition: service_healthy }
@@ -53,12 +48,7 @@ services:
 
     environment:
       - OTEL_SERVICE_NAME=Authorization Queue
-
-    volumes:
-      - ./app:/code/app
-      - ./tests:/code/tests
-      - ./alembic:/code/alembic
-
+      
     networks:
       - private-network
   
@@ -82,16 +72,10 @@ services:
     environment:
       - OTEL_SERVICE_NAME=Settlement Queue
 
-    volumes:
-      - ./app:/code/app
-      - ./tests:/code/tests
-      - ./alembic:/code/alembic
-
     networks:
       - private-network
   
-    # concurrency=1 on purpose: makes settlement backpressure 
-    # easy to trigger deliberately rather than needing a huge load generator.
+    # concurrency=x tweaked on purpose: makes settlement backpressure 
     command: opentelemetry-instrument celery -A app.workers.celeryApp worker -Q settlement -n settlement@%h --loglevel=INFO --concurrency=4
     
     depends_on:
@@ -129,8 +113,7 @@ services:
 
 networks:
   public-network:
-    external: true
-    name: ledgerline-network     # docker network create
+    name: ledgerline-network
 
   private-network:
     internal: true

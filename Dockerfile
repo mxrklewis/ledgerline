@@ -28,8 +28,10 @@ COPY . .
 
 
 # create non-root user and switch to run as them
-RUN useradd -m -u 1000 processor
-USER processor
+RUN useradd -m -u 1000 ledgerlineuser
+COPY --chown=1000:1000 . .   
+
+USER ledgerlineuser
 
 
 

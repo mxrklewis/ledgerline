@@ -24,8 +24,7 @@ services:
 
 networks:
   public-network:
-    external: true
-    name: ledgerline-network     # docker network create
+    name: ledgerline-network
 
   private-network:
     internal: true

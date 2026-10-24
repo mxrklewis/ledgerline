@@ -1,0 +1,39 @@
+# =====================================================
+#  Environment: Dev only overrides
+# =====================================================
+services:
+  api:
+    # bind mounts have back propagation: 
+    # - creating a file in container also creates it in our local machine
+    volumes:
+      - ./app:/code/app    # /code is working dir
+      - ./tests:/code/tests
+      - ./alembic:/code/alembic  
+
+    command: opentelemetry-instrument uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload 
+
+
+  authorization-worker:
+    volumes:
+      - ./app:/code/app
+      - ./tests:/code/tests
+      - ./alembic:/code/alembic
+
+    
+  settlement-worker:
+    volumes:
+      - ./app:/code/app
+      - ./tests:/code/tests
+      - ./alembic:/code/alembic
+
+
+  postgres:
+    ports:
+        - '5432:5432'
+    networks:
+        - public-network  # enables us to use alembic via localhost (dev only)
+
+
+networks:
+  public-network:
+    name: ledgerline-network
